@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sentra Lomba &amp; Kolaborasi Mahasiswa UTU</title>
+  <script src="/vendor/tailwindcss.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', '"Segoe UI"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            utu: {
+              navy: '#0F172A',
+              royal: '#1E3A8A',
+              sky: '#38BDF8',
+              ice: '#F8FAFC',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      font-family: 'Plus Jakarta Sans', Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      caret-color: transparent;
+      overflow-x: clip;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    @media (max-width: 640px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
+    }
+    /* Prevent text cursor (|) and unwanted text selection on non-editable UI elements */
+    h1, h2, h3, h4, h5, h6,
+    button, a, nav, header,
+    .badge, span, p, label, div:not([contenteditable="true"]) {
+      caret-color: transparent;
+    }
+    h1, h2, h3, h4, h5, h6,
+    button, nav, header,
+    .badge, .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Explicitly keep normal text caret & text selection for inputs and textareas */
+    input, textarea, [contenteditable="true"] {
+      caret-color: auto !important;
+      user-select: text !important;
+      -webkit-user-select: text !important;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow: 0 8px 30px -12px rgba(15, 23, 42, 0.08);
+    }
+    .glass-hero {
+      background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 58%, #0284C7 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .glass-hero::after {
+      content: '';
+      position: absolute;
+      top: -40%;
+      right: -10%;
+      width: 360px;
+      height: 360px;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0) 70%);
+      pointer-events: none;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 999px;
+    }
+    .scrollbar-none::-webkit-scrollbar {
+      display: none;
+    }
+    .scrollbar-none {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @media print {
+      header, footer, .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .glass-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+    }
+  </style>
+  <!-- Local Offline Vendor Assets (React 18, ReactDOM 18, Babel Standalone, Lucide Icons) -->
+  <script src="/vendor/react.production.min.js"></script>
+  <script src="/vendor/react-dom.production.min.js"></script>
+  <script src="/vendor/babel.min.js"></script>
+  <script src="/vendor/lucide.min.js"></script>
+</head>
+<body class="bg-[#F8FAFC] text-[#0F172A] antialiased selection:bg-[#38BDF8]/30 selection:text-[#0F172A]">
+  <div id="root"></div>
+
+  <script type="text/babel" src="/src/constants.js"></script>
+  <script type="text/babel" src="/src/api.js"></script>
+  <script type="text/babel" src="/src/components/AuthModal.jsx"></script>
+  <script type="text/babel" src="/src/components/LandingPage.jsx"></script>
+  <script type="text/babel" src="/src/components/Layout.jsx"></script>
+  <script type="text/babel" src="/src/pages/Dashboard.jsx"></script>
+  <script type="text/babel" src="/src/pages/Competitions.jsx"></script>
+  <script type="text/babel" src="/src/pages/Templates.jsx"></script>
+  <script type="text/babel" src="/src/pages/Network.jsx"></script>
+  <script type="text/babel" src="/src/pages/Matchmaking.jsx"></script>
+  <script type="text/babel" src="/src/pages/ChatHub.jsx"></script>
+  <script type="text/babel" src="/src/pages/Portfolio.jsx"></script>
+  <script type="text/babel" src="/src/pages/AdminPanel.jsx"></script>
+  <script type="text/babel" src="/src/App.jsx"></script>
+</body>
+</html>

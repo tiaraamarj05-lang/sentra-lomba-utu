@@ -1,0 +1,529 @@
+import inspect
+import io
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from db import init_db
+from server import SentraHandler, get_lan_ipv4_addresses, run_server
+
+
+class _MockSocket:
+    def __init__(self, raw_request: bytes):
+        self._rfile = io.BytesIO(raw_request)
+        self._wfile = io.BytesIO()
+
+    def makefile(self, mode, *args, **kwargs):
+        if "r" in mode:
+            return self._rfile
+        return self._wfile
+
+    def sendall(self, data: bytes):
+        self._wfile.write(data)
+
+    def close(self):
+        pass
+
+
+class _DummyServer:
+    server_name = "0.0.0.0"
+    server_port = 8000
+
+
+def call_handler(path, method="GET", data=None, token=None):
+    body_bytes = json.dumps(data).encode("utf-8") if data is not None else b""
+    headers = [
+        f"{method} {path} HTTP/1.1",
+        "Host: 127.0.0.1:8000",
+        "Content-Type: application/json",
+        f"Content-Length: {len(body_bytes)}",
+    ]
+    if token:
+        headers.append(f"X-Auth-Token: {token}")
+    raw_req = ("\r\n".join(headers) + "\r\n\r\n").encode("utf-8") + body_bytes
+
+    sock = _MockSocket(raw_req)
+    SentraHandler.log_message = lambda self, fmt, *args: None
+    SentraHandler(sock, ("127.0.0.1", 50000), _DummyServer())
+
+    raw_resp = sock._wfile.getvalue()
+    head, _, body = raw_resp.partition(b"\r\n\r\n")
+    head_lines = head.decode("utf-8", errors="replace").split("\r\n")
+    status_code = int(head_lines[0].split(" ")[1])
+    resp_headers = {}
+    for line in head_lines[1:]:
+        if ":" in line:
+            k, v = line.split(":", 1)
+            resp_headers[k.strip().lower()] = v.strip()
+
+    ct = resp_headers.get("content-type", "")
+    if "application/json" in ct:
+        return status_code, json.loads(body.decode("utf-8"))
+    return status_code, body.decode("utf-8", errors="replace")
+
+
+def main():
+    init_db(force_reset=True)
+
+    # 0. Multi-device LAN binding & offline vendor assets check
+    sig = inspect.signature(run_server)
+    assert sig.parameters["host"].default == "0.0.0.0", "Server must default to 0.0.0.0"
+    assert isinstance(get_lan_ipv4_addresses(), list)
+
+    st, html = call_handler("/")
+    assert st == 200 and "Sentra Lomba" in html, f"index.html failed: {st}"
+    assert "/vendor/react.production.min.js" in html
+    assert "/vendor/tailwindcss.js" in html
+    assert "https://" not in html, "index.html must not depend on external HTTPS CDN links!"
+
+    for vpath in [
+        "/vendor/react.production.min.js",
+        "/vendor/react-dom.production.min.js",
+        "/vendor/babel.min.js",
+        "/vendor/tailwindcss.js",
+        "/vendor/lucide.min.js",
+    ]:
+        vst, vbody = call_handler(vpath)
+        assert vst == 200 and len(vbody) > 5000, f"Vendor asset missing/empty: {vpath}"
+
+    # 1. Static frontend JSX/JS check
+    for fpath in [
+        "/src/constants.js",
+        "/src/api.js",
+        "/src/components/AuthModal.jsx",
+        "/src/components/LandingPage.jsx",
+        "/src/components/Layout.jsx",
+        "/src/pages/Dashboard.jsx",
+        "/src/pages/Competitions.jsx",
+        "/src/pages/Templates.jsx",
+        "/src/pages/Network.jsx",
+        "/src/pages/Matchmaking.jsx",
+        "/src/pages/ChatHub.jsx",
+        "/src/pages/Portfolio.jsx",
+        "/src/pages/AdminPanel.jsx",
+        "/src/App.jsx",
+    ]:
+        fst, fbody = call_handler(fpath)
+        assert fst == 200 and len(fbody) > 200, f"Static file failed: {fpath}"
+
+    # 2. Demo accounts check
+    st, demos = call_handler("/api/demo-accounts")
+    accounts = demos["accounts"]
+    students = [a for a in accounts if a["role"] == "student"]
+    admins = [a for a in accounts if a["role"] == "admin"]
+    assert len(students) >= 6
+    assert len(admins) == 1
+    assert all(len(a["nim"]) >= 10 and a["nim"].isdigit() for a in students), "Seeded student NIMs must be at least 10 digits"
+
+    # 3. 1-click student login (Farhan)
+    farhan = next(a for a in students if "farhan" in a["email"])
+    aisyah = next(a for a in students if "aisyah" in a["email"])
+    naufal = next(a for a in students if "naufal" in a["email"])
+    st, login_res = call_handler("/api/auth/login", "POST", {"demo_user_id": farhan["id"]})
+    assert st == 200
+    student_token = login_res["token"]
+    assert login_res["user"]["is_utu_verified"] is True
+
+    # 4. Dashboard & Competitions check
+    st, dash = call_handler("/api/dashboard", token=student_token)
+    assert st == 200
+    assert dash["stats"]["active_competitions"] >= 8
+    assert dash["stats"]["urgent_competitions"] >= 2
+    assert dash["stats"]["open_teams"] >= 4
+    assert dash["stats"]["unread_dm_count"] >= 1
+    assert dash["stats"]["pending_invitations_count"] >= 1
+
+    st, comps_res = call_handler("/api/competitions", token=student_token)
+    comps = comps_res["competitions"]
+    assert len(comps) >= 8
+    urgencies = {c["urgency"] for c in comps}
+    assert {"critical", "warning", "safe"}.issubset(urgencies)
+
+    # 5. Bookmark toggle persistence
+    target_comp_id = comps[-1]["id"]
+    was_bookmarked = comps[-1]["is_bookmarked"]
+    st, bm = call_handler("/api/bookmarks/toggle", "POST", {"competition_id": target_comp_id}, token=student_token)
+    assert bm["bookmarked"] is (not was_bookmarked)
+
+    # 6. Student submits new competition -> pending (proof_url required for student)
+    st, bad_sub = call_handler(
+        "/api/competitions",
+        "POST",
+        {
+            "title": "Lomba Inovasi Energi Pesisir 2026",
+            "organizer": "Kementerian ESDM",
+            "category": "PKM",
+            "level": "Nasional",
+            "deadline": "2026-12-20",
+            "description": "Kompetisi riset energi terbarukan gelombang laut.",
+        },
+        token=student_token,
+    )
+    assert st == 400 and "bukti" in bad_sub["error"], "Student submission without proof_url should return 400"
+
+    st, sub_comp = call_handler(
+        "/api/competitions",
+        "POST",
+        {
+            "title": "Lomba Inovasi Energi Pesisir 2026",
+            "organizer": "Kementerian ESDM",
+            "category": "PKM",
+            "level": "Nasional",
+            "deadline": "2026-12-20",
+            "description": "Kompetisi riset energi terbarukan gelombang laut.",
+            "proof_url": "https://esdm.go.id/lomba-pesisir-2026.pdf",
+        },
+        token=student_token,
+    )
+    assert st == 201 and sub_comp["competition"]["approval_status"] == "pending"
+    assert sub_comp["competition"]["proof_url"] == "https://esdm.go.id/lomba-pesisir-2026.pdf"
+    new_comp_id = sub_comp["competition"]["id"]
+
+    # 7. Admin 1-click demo MUST be blocked; Admin login requires official credentials
+    st, blocked_admin_demo = call_handler("/api/auth/login", "POST", {"demo_user_id": admins[0]["id"]})
+    assert st == 403
+    st, admin_login = call_handler(
+        "/api/auth/login",
+        "POST",
+        {"identifier": "admin@utu.ac.id", "password": "BiroUTU#2026"},
+    )
+    assert st == 200
+    assert admin_login["user"]["role"] == "admin"
+    assert admin_login["user"]["name"] == "Admin Akademik & Kemahasiswaan UTU"
+    admin_token = admin_login["token"]
+    st, ver = call_handler(
+        f"/api/competitions/{new_comp_id}/verify",
+        "PATCH",
+        {"approval_status": "approved"},
+        token=admin_token,
+    )
+    assert st == 200 and ver["competition"]["approval_status"] == "approved"
+
+    # Farhan should now have contributor badge
+    st, farhan_me = call_handler("/api/auth/me", token=student_token)
+    assert farhan_me["user"]["is_competition_contributor"] is True
+    assert farhan_me["user"]["approved_submissions_count"] >= 1
+
+    # 7.1. Admin blocked from chat endpoints (privacy policy)
+    st, admin_chat = call_handler("/api/chat/conversations", token=admin_token)
+    assert st == 403 and "khusus untuk akun Mahasiswa" in admin_chat["error"]
+
+    # 7.2. Templates management test (GET & POST & DELETE)
+    st, tpls = call_handler("/api/templates", token=student_token)
+    assert st == 200 and len(tpls["templates"]) >= 4
+
+    st, add_tpl = call_handler(
+        "/api/templates",
+        "POST",
+        {
+            "title": "Template Formulir Biodata Tim UTU 2026",
+            "category": "Panduan Lomba",
+            "description": "Formulir biodata anggota tim resmi.",
+            "file_format": "DOCX",
+            "download_url": "/templates/panduan_administrasi_simkatmawa_utu.txt",
+        },
+        token=admin_token,
+    )
+    assert st == 201
+    new_tpl_id = add_tpl["template"]["id"]
+
+    st, del_tpl = call_handler(f"/api/templates/{new_tpl_id}", "DELETE", token=admin_token)
+    assert st == 200 and del_tpl["ok"] is True
+
+    # 8. UTU NIM 10-digit validation on register
+    for bad_nim in ["12345", "240590301099", "24059030AB"]:
+        st, bad_reg = call_handler(
+            "/api/auth/register",
+            "POST",
+            {
+                "name": "Uji NIM Invalid",
+                "nim": bad_nim,
+                "email": "invalid@mhs.utu.ac.id",
+                "password": "password123",
+            },
+        )
+        assert st == 400 and "10 digit" in bad_reg["error"], f"Bad NIM {bad_nim} should fail with 400"
+
+    # Valid registration with 10-digit NIM & @mhs.utu.ac.id
+    st, reg = call_handler(
+        "/api/auth/register",
+        "POST",
+        {
+            "name": "Cut Intan Keumala",
+            "nim": "2405903010",
+            "email": "intan.sipil@mhs.utu.ac.id",
+            "password": "password123",
+            "faculty": "Fakultas Teknik",
+            "study_program": "Teknik Sipil",
+            "semester": 4,
+            "skills": ["UI/UX Design", "Public Speaking"],
+            "competition_interests": ["GEMASTIK"],
+        },
+    )
+    assert st == 201 and reg["user"]["is_utu_verified"] is True
+    intan_token = reg["token"]
+
+    st, prof = call_handler(
+        "/api/students/me",
+        "PUT",
+        {"skills": ["UI/UX Design", "Public Speaking", "Video Editing"], "open_to_team": True},
+        token=intan_token,
+    )
+    assert st == 200 and "Video Editing" in prof["user"]["skills"]
+
+    st, teams_for_intan = call_handler("/api/teams", token=intan_token)
+    farhan_team = next(t for t in teams_for_intan["teams"] if t["leader_id"] == farhan["id"])
+    assert farhan_team["viewer_match"]["match_score"] > 50
+
+    # Intan (not yet member) tries accessing Farhan's team chat -> 403 Forbidden
+    st, forbidden_chat = call_handler(f"/api/chat/team/{farhan_team['id']}", token=intan_token)
+    assert st == 403, f"Non-member should be blocked from team chat, got {st}"
+
+    # Intan applies -> Farhan accepts -> Intan gains access to team chat!
+    st, apply_res = call_handler(
+        f"/api/teams/{farhan_team['id']}/apply",
+        "POST",
+        {"proposed_role": "UI/UX & Video Demo", "message": "Siap kolaborasi lintas prodi!"},
+        token=intan_token,
+    )
+    assert st == 201
+
+    st, teams_for_farhan = call_handler("/api/teams", token=student_token)
+    farhan_view = next(t for t in teams_for_farhan["teams"] if t["id"] == farhan_team["id"])
+    intan_app = next(a for a in farhan_view["applications"] if a["applicant_id"] == reg["user"]["id"])
+    old_count = farhan_view["current_members_count"]
+
+    st, acc_res = call_handler(
+        f"/api/applications/{intan_app['id']}/respond",
+        "POST",
+        {"decision": "accepted"},
+        token=student_token,
+    )
+    assert st == 200 and acc_res["decision"] == "accepted"
+
+    st, teams_after = call_handler("/api/teams", token=student_token)
+    farhan_after = next(t for t in teams_after["teams"] if t["id"] == farhan_team["id"])
+    assert farhan_after["current_members_count"] == old_count + 1
+    assert farhan_after["is_cross_prodi_team"] is True
+
+    # 9. Smart candidate recommender for team
+    st, cand_res = call_handler(
+        f"/api/students?open_to_team=true&for_team_id={farhan_team['id']}",
+        token=student_token,
+    )
+    assert len(cand_res["students"]) >= 6
+    assert cand_res["students"][0]["match_info"]["match_score"] >= cand_res["students"][-1]["match_info"]["match_score"]
+
+    # 10. Direct Message (DM) & Team Discussion Chat tests
+    st, conv = call_handler("/api/chat/conversations", token=student_token)
+    assert st == 200 and conv["total_unread_dm"] >= 1
+    assert len(conv["team_rooms"]) >= 1
+
+    # Farhan reads DM from Aisyah -> marks unread as read
+    st, dm_aisyah = call_handler(f"/api/chat/direct/{aisyah['id']}", token=student_token)
+    assert st == 200 and len(dm_aisyah["messages"]) >= 1
+
+    # Intan sends DM to Farhan
+    st, send_dm = call_handler(
+        "/api/chat/direct",
+        "POST",
+        {"receiver_id": farhan["id"], "message": "Halo Farhan, saya sudah diterima di tim!"},
+        token=intan_token,
+    )
+    assert st == 201
+
+    st, conv_after = call_handler("/api/chat/conversations", token=student_token)
+    intan_thread = next(t for t in conv_after["direct_threads"] if t["user_id"] == reg["user"]["id"])
+    assert intan_thread["unread_count"] == 1
+
+    # Intan now can read and post in Farhan's Team Discussion room
+    st, tchat = call_handler(f"/api/chat/team/{farhan_team['id']}", token=intan_token)
+    assert st == 200 and len(tchat["messages"]) >= 1
+    st, send_tchat = call_handler(
+        "/api/chat/team",
+        "POST",
+        {
+            "team_id": farhan_team["id"],
+            "message": "Wireframe halaman pelaporan banjir sudah saya perbarui.",
+            "attachment_label": "Wireframe_Sipil_TI.fig",
+        },
+        token=intan_token,
+    )
+    assert st == 201 and send_tchat["message_item"]["attachment_label"] == "Wireframe_Sipil_TI.fig"
+
+    # 11. Direct Invite flow (Naufal invites Intan to NutriCoast Digital UTU -> Intan accepts)
+    st, naufal_login = call_handler("/api/auth/login", "POST", {"demo_user_id": naufal["id"]})
+    naufal_token = naufal_login["token"]
+    st, teams_naufal = call_handler("/api/teams", token=naufal_token)
+    naufal_team = next(t for t in teams_naufal["teams"] if t["leader_id"] == naufal["id"])
+
+    st, inv_send = call_handler(
+        "/api/teams/invite",
+        "POST",
+        {
+            "team_id": naufal_team["id"],
+            "invitee_id": reg["user"]["id"],
+            "message": "Intan, yuk bantu desain UX video edukasi LIDM kami!",
+        },
+        token=naufal_token,
+    )
+    assert st == 201
+    inv_id = inv_send["id"]
+
+    st, intan_invs = call_handler("/api/invitations", token=intan_token)
+    assert any(i["id"] == inv_id and i["status"] == "pending" for i in intan_invs["received"])
+
+    st, inv_acc = call_handler(
+        f"/api/invitations/{inv_id}/respond",
+        "POST",
+        {"decision": "accepted"},
+        token=intan_token,
+    )
+    assert st == 200 and inv_acc["decision"] == "accepted"
+
+    # Intan should now be able to access NutriCoast team chat!
+    st, tchat_naufal = call_handler(f"/api/chat/team/{naufal_team['id']}", token=intan_token)
+    assert st == 200
+
+    # 12. SIMKATMAWA Achievement & Certificate update + Team Finalization + Admin CSV export
+    st, fin_res = call_handler(f"/api/teams/{farhan_team['id']}/finalize", "POST", token=student_token)
+    assert st == 200 and fin_res["team"]["is_finalized"] is True
+
+    st, ach_res = call_handler(
+        f"/api/teams/{farhan_team['id']}/achievement",
+        "PUT",
+        {
+            "competition_status": "Meraih Prestasi",
+            "achievement_title": "Juara 1 Nasional Divisi UX GEMASTIK XIX",
+            "achievement_level": "Nasional",
+            "event_organizer": "BPTI Kemendikbudristek",
+            "event_start_date": "2026-09-14",
+            "event_end_date": "2026-09-17",
+            "advisor_name": "Akhyar, S.Kom., M.Cs.",
+            "mentor_nidn": "0014088902",
+            "certificate_url": "https://utu.ac.id/sertifikat/juara1-gemastik-2026",
+            "assignment_letter_url": "https://utu.ac.id/surat-tugas/gemastik-2026.pdf",
+            "documentation_photo_url": "https://utu.ac.id/dokumentasi/gemastik-2026.jpg",
+        },
+        token=student_token,
+    )
+    assert st == 200 and ach_res["team"]["competition_status"] == "Meraih Prestasi"
+    assert ach_res["team"]["docs_complete_count"] == 3
+    assert ach_res["team"]["simkatmawa_status"] == "pending_verification"
+
+    # Admin Biro requests revision then validates SIMKATMAWA
+    st, rev_res = call_handler(
+        f"/api/teams/{farhan_team['id']}/simkatmawa",
+        "PATCH",
+        {"simkatmawa_status": "needs_revision", "biro_notes": "Perjelas scan surat tugas."},
+        token=admin_token,
+    )
+    assert st == 200 and rev_res["team"]["simkatmawa_status"] == "needs_revision"
+    st, val_res = call_handler(
+        f"/api/teams/{farhan_team['id']}/simkatmawa",
+        "PATCH",
+        {"simkatmawa_status": "verified", "biro_notes": "Berkas lengkap tervalidasi."},
+        token=admin_token,
+    )
+    assert st == 200 and val_res["team"]["simkatmawa_status"] == "verified"
+
+    st, sim = call_handler("/api/admin/simkatmawa", token=admin_token)
+    assert st == 200 and sim["summary"]["total_teams"] >= 5 and sim["summary"]["achievements_count"] >= 1
+    assert sim["summary"]["juara_1_count"] >= 2 and sim["summary"]["verified_count"] >= 2
+
+    st, csv_text = call_handler(f"/api/admin/export-simkatmawa?token={admin_token}")
+    assert st == 200
+    for col in [
+        "Tahun",
+        "Nama Lomba",
+        "Tingkat",
+        "Penyelenggara",
+        "Tanggal Pelaksanaan",
+        "Capaian Juara",
+        "Jenis Kepesertaan (Individu/Tim)",
+        "Daftar NIM & Nama Mahasiswa",
+        "Program Studi",
+        "Dosen Pembimbing",
+        "NIDN Pembimbing",
+        "Status Kelengkapan Berkas",
+        "Status Validasi SIMKATMAWA",
+    ]:
+        assert col in csv_text, f"Missing CSV column: {col}"
+    assert "Juara 1 Nasional Divisi UX GEMASTIK XIX" in csv_text
+    assert "0014088902" in csv_text
+    assert "Tervalidasi SIMKATMAWA" in csv_text
+
+    # Filtered CSV export check (e.g. team_tab=winners & faculty=Fakultas Ekonomi)
+    st, filtered_csv = call_handler(
+        f"/api/admin/export-simkatmawa?token={admin_token}&team_tab=winners&faculty=Fakultas%20Ekonomi"
+    )
+    assert st == 200
+    assert "Juara 1 & Best Prototype Expo P2MW Aceh 2026" in filtered_csv
+    assert "KKP Blue Economy Hackathon" not in filtered_csv
+
+    # 13. LinkedIn-style Student Connections (Mutualan) & Network Search test
+    st, conn_list = call_handler("/api/connections", token=student_token)
+    assert st == 200 and conn_list["stats"]["connected_count"] >= 2
+    assert conn_list["stats"]["pending_received_count"] >= 1
+
+    # Intan sends connection request to Farhan -> Farhan accepts -> mutual!
+    st, req_conn = call_handler(
+        "/api/connections/request",
+        "POST",
+        {"recipient_id": farhan["id"], "note": "Halo Farhan, mari mutualan!"},
+        token=intan_token,
+    )
+    assert st == 201 and req_conn["status"] == "pending_sent"
+    new_conn_id = req_conn["connection_id"]
+
+    st, acc_conn = call_handler(
+        f"/api/connections/{new_conn_id}/respond",
+        "POST",
+        {"decision": "accepted"},
+        token=student_token,
+    )
+    assert st == 200 and acc_conn["decision"] == "accepted"
+
+    st, stu_list = call_handler("/api/students?interest=GEMASTIK", token=intan_token)
+    assert st == 200
+    farhan_profile = next(s for s in stu_list["students"] if s["id"] == farhan["id"])
+    assert farhan_profile["connection_status"] == "connected"
+    assert farhan_profile["connections_count"] >= 3
+
+    # Remove connection
+    st, del_conn = call_handler(f"/api/connections/{new_conn_id}", "DELETE", token=intan_token)
+    assert st == 200 and del_conn["ok"] is True
+
+    # 13.5 Admin Biro Student Account Control (GET /api/admin/users & DELETE /api/admin/users/<id>)
+    st, stu_denied = call_handler("/api/admin/users", token=student_token)
+    assert st == 403
+    st, admin_users_res = call_handler("/api/admin/users", token=admin_token)
+    assert st == 200
+    assert any(u["id"] == reg["user"]["id"] for u in admin_users_res["users"])
+    assert all(u["email"] != "admin@utu.ac.id" for u in admin_users_res["users"])
+
+    st, del_denied = call_handler(f"/api/admin/users/{reg['user']['id']}", "DELETE", token=student_token)
+    assert st == 403
+    st, del_admin_denied = call_handler(f"/api/admin/users/{admins[0]['id']}", "DELETE", token=admin_token)
+    assert st == 403
+    st, del_student_ok = call_handler(f"/api/admin/users/{reg['user']['id']}", "DELETE", token=admin_token)
+    assert st == 200 and del_student_ok["ok"] is True
+
+    # Verify teams & competitions remain intact after student deletion
+    st, teams_intact = call_handler("/api/teams", token=student_token)
+    assert st == 200 and any(t["id"] == farhan_team["id"] for t in teams_intact["teams"])
+
+    # 14. Reset demo DB restricted to Admin Biro only
+    st, unauth_reset = call_handler("/api/demo/reset", "POST")
+    assert st == 401
+    st, student_reset = call_handler("/api/demo/reset", "POST", token=student_token)
+    assert st == 403
+    st, reset_res = call_handler("/api/demo/reset", "POST", token=admin_token)
+    assert st == 200 and reset_res["ok"] is True
+
+    print("ALL 14 ENHANCED E2E CHECKS PASSED SUCCESSFULLY!")
+
+
+if __name__ == "__main__":
+    main()
