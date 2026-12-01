@@ -135,8 +135,8 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
               {user.is_competition_contributor && (
                 <div className="mt-2.5 space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-300 text-amber-800 text-xs font-bold shadow-sm">
-                    <Icon name="Award" className="w-3.5 h-3.5 text-amber-600" />
-                    <span>🏅 Kontributor Info Lomba ({user.approved_submissions_count || 1} Lomba Disetujui)</span>
+                    <Icon name="Award" className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>Kontributor Info Lomba ({user.approved_submissions_count || 1} Lomba Disetujui)</span>
                   </div>
                   <p className="text-[11px] text-slate-500">
                     Riwayat Keaktifan: Aktif membagikan {user.approved_submissions_count || 1} informasi kompetisi resmi yang telah terverifikasi Akademik &amp; Kemahasiswaan UTU.

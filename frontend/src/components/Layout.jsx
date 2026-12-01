@@ -273,7 +273,7 @@ window.UTU.Layout = ({
               {profileDropdownOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setProfileDropdownOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-80 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-3 z-20 text-slate-100 animate-fade-in">
+                  <div className="fixed inset-x-3 top-[4.25rem] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-80 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-3 z-20 text-slate-100 animate-fade-in">
                     
                     {/* Header info akun */}
                     <div className="p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/60 mb-3 flex items-center gap-3">

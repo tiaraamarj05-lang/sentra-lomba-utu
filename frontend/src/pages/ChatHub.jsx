@@ -359,68 +359,70 @@ window.UTU.ChatHubPage = ({
           ) : (
             <>
               {/* Chat Header */}
-              <div className="px-4 py-3 bg-white border-b border-slate-200/80 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="px-3.5 sm:px-4 py-3 bg-white border-b border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                <div className="md:hidden flex items-center justify-between pb-2 border-b border-slate-100">
                   <button
                     type="button"
                     onClick={() => setMobileShowingRoom(false)}
-                    className="md:hidden p-2 -ml-1 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1 text-xs font-bold shrink-0"
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 inline-flex items-center gap-1.5 text-xs font-bold"
                   >
-                    <Icon name="ArrowLeft" className="w-4 h-4" />
-                    <span>Kembali</span>
+                    <Icon name="ArrowLeft" className="w-3.5 h-3.5" />
+                    <span>Kembali ke Daftar</span>
                   </button>
+                </div>
 
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0 w-full">
                   {tab === "team" && activeTeamInfo ? (
-                    <div className="min-w-0">
+                    <div className="min-w-0 w-full space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-extrabold text-[#0F172A] truncate">
+                        <h3 className="text-sm font-extrabold text-[#0F172A] leading-snug">
                           {activeTeamInfo.team_name}
                         </h3>
                         {activeTeamInfo.is_competition_active !== false ? (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-bold shrink-0 flex items-center gap-1">
-                            <Icon name="Trophy" className="w-3 h-3 text-amber-600" />
-                            🏆 Mode Perlombaan Berlangsung
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-bold shrink-0 inline-flex items-center gap-1">
+                            <Icon name="Trophy" className="w-3 h-3 text-amber-600 shrink-0" />
+                            <span>Mode Perlombaan Berlangsung</span>
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0 flex items-center gap-1">
-                            <Icon name="MessageSquare" className="w-3 h-3 text-slate-500" />
-                            💬 Mode Obrolan Biasa (Pasca-Lomba)
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0 inline-flex items-center gap-1">
+                            <Icon name="MessageSquare" className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span>Mode Obrolan Biasa (Pasca-Lomba)</span>
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-500 truncate">{activeTeamInfo.title}</p>
+                      <p className="text-[11px] text-slate-500 leading-snug break-words">{activeTeamInfo.title}</p>
                     </div>
                   ) : (
                     activePartner && (
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-start sm:items-center gap-2.5 min-w-0 w-full">
                         <div
-                          className="w-9 h-9 rounded-xl text-white text-xs font-bold flex items-center justify-center shrink-0"
+                          className="w-9 h-9 rounded-xl text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 sm:mt-0"
                           style={{ backgroundColor: activePartner.avatar_color }}
                         >
                           {getInitials(activePartner.name)}
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <h3 className="text-sm font-extrabold text-[#0F172A] truncate">
+                            <h3 className="text-sm font-extrabold text-[#0F172A] leading-snug">
                               {activePartner.name}
                             </h3>
                             {activePartner.is_utu_verified && <VerifiedBadge compact={true} />}
                             {dmMeta.shared_active_competition ? (
                               <span
                                 title={`Rekan satu tim aktif: ${dmMeta.shared_team_name} (${dmMeta.shared_competition_title})`}
-                                className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-bold shrink-0 flex items-center gap-1"
+                                className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[10px] font-bold shrink-0 inline-flex items-center gap-1"
                               >
-                                <Icon name="Trophy" className="w-3 h-3 text-amber-600" />
-                                🏆 Mode Perlombaan Aktif
+                                <Icon name="Trophy" className="w-3 h-3 text-amber-600 shrink-0" />
+                                <span>Mode Perlombaan Aktif</span>
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold shrink-0 flex items-center gap-1">
-                                <Icon name="MessageSquare" className="w-3 h-3 text-sky-600" />
-                                💬 Mode Obrolan Biasa
+                              <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold shrink-0 inline-flex items-center gap-1">
+                                <Icon name="MessageSquare" className="w-3 h-3 text-sky-600 shrink-0" />
+                                <span>Mode Obrolan Biasa</span>
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[#0284C7] font-semibold truncate">
+                          <p className="text-[11px] text-[#0284C7] font-semibold leading-snug break-words">
                             {activePartner.study_program} • {activePartner.faculty}
                           </p>
                         </div>
