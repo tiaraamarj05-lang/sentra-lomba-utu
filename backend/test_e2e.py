@@ -83,6 +83,10 @@ def main():
         "/vendor/babel.min.js",
         "/vendor/tailwindcss.js",
         "/vendor/lucide.min.js",
+        "/vendor/gsap.min.js",
+        "/vendor/ScrollTrigger.min.js",
+        "/vendor/lenis.min.js",
+        "/vendor/motion.min.js",
     ]:
         vst, vbody = call_handler(vpath)
         assert vst == 200 and len(vbody) > 5000, f"Vendor asset missing/empty: {vpath}"
@@ -114,7 +118,7 @@ def main():
     admins = [a for a in accounts if a["role"] == "admin"]
     assert len(students) >= 6
     assert len(admins) == 1
-    assert all(len(a["nim"]) >= 10 and a["nim"].isdigit() for a in students), "Seeded student NIMs must be at least 10 digits"
+    assert all(len(a["nim"]) == 13 and a["nim"].isdigit() for a in students), "Seeded student NIMs must be 13 digits"
 
     # 3. 1-click student login (Farhan)
     farhan = next(a for a in students if "farhan" in a["email"])
@@ -173,11 +177,24 @@ def main():
             "deadline": "2026-12-20",
             "description": "Kompetisi riset energi terbarukan gelombang laut.",
             "proof_url": "https://esdm.go.id/lomba-pesisir-2026.pdf",
+            "main_theme": "Energi Bersih Pesisir",
+            "sub_themes": "Gelombang Laut, Panel Surya Terapung",
+            "participant_rules": "Mahasiswa aktif S1/D4, 2-4 orang per tim",
+            "registration_timeline": "1-20 Des 2026",
+            "location": "Jakarta & Daring",
+            "registration_fee": "Gratis",
+            "available_categories": "PKM-RE, PKM-KC",
+            "event_mode": "Hybrid",
+            "proposal_template_url": "/templates/template_proposal_pkm_utu.docx",
+            "booklet_url": "/templates/panduan_administrasi_simkatmawa_utu.pdf",
         },
         token=student_token,
     )
     assert st == 201 and sub_comp["competition"]["approval_status"] == "pending"
     assert sub_comp["competition"]["proof_url"] == "https://esdm.go.id/lomba-pesisir-2026.pdf"
+    assert sub_comp["competition"]["main_theme"] == "Energi Bersih Pesisir"
+    assert sub_comp["competition"]["event_mode"] == "Hybrid"
+    assert sub_comp["competition"]["booklet_url"] == "/templates/panduan_administrasi_simkatmawa_utu.pdf"
     new_comp_id = sub_comp["competition"]["id"]
 
     # 7. Admin 1-click demo MUST be blocked; Admin login requires official credentials
@@ -221,7 +238,7 @@ def main():
             "category": "Panduan Lomba",
             "description": "Formulir biodata anggota tim resmi.",
             "file_format": "DOCX",
-            "download_url": "/templates/panduan_administrasi_simkatmawa_utu.txt",
+            "download_url": "/templates/panduan_administrasi_simkatmawa_utu.pdf",
         },
         token=admin_token,
     )
@@ -231,8 +248,8 @@ def main():
     st, del_tpl = call_handler(f"/api/templates/{new_tpl_id}", "DELETE", token=admin_token)
     assert st == 200 and del_tpl["ok"] is True
 
-    # 8. UTU NIM 10-digit validation on register
-    for bad_nim in ["12345", "240590301099", "24059030AB"]:
+    # 8. UTU NIM 13-digit validation on register
+    for bad_nim in ["12345", "2405903010", "24059030109999", "24059030400AB"]:
         st, bad_reg = call_handler(
             "/api/auth/register",
             "POST",
@@ -243,15 +260,15 @@ def main():
                 "password": "password123",
             },
         )
-        assert st == 400 and "10 digit" in bad_reg["error"], f"Bad NIM {bad_nim} should fail with 400"
+        assert st == 400 and "13 digit" in bad_reg["error"], f"Bad NIM {bad_nim} should fail with 400"
 
-    # Valid registration with 10-digit NIM & @mhs.utu.ac.id
+    # Valid registration with 13-digit NIM & @mhs.utu.ac.id
     st, reg = call_handler(
         "/api/auth/register",
         "POST",
         {
             "name": "Cut Intan Keumala",
-            "nim": "2405903010",
+            "nim": "2405903010015",
             "email": "intan.sipil@mhs.utu.ac.id",
             "password": "password123",
             "faculty": "Fakultas Teknik",

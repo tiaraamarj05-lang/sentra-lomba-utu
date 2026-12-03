@@ -2,6 +2,8 @@ import csv
 import io
 import json
 import mimetypes
+mimetypes.add_type("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx")
+mimetypes.add_type("application/pdf", ".pdf")
 import os
 import re
 import secrets
@@ -181,11 +183,13 @@ def serialize_competition(
     if submitter_map and row["submitted_by"] in submitter_map:
         submitter_info = submitter_map[row["submitted_by"]]
 
-    proof_url = ""
-    try:
-        proof_url = row["proof_url"] or ""
-    except Exception:
-        proof_url = ""
+    def _col(name: str, default: str = "") -> str:
+        try:
+            return row[name] or default
+        except Exception:
+            return default
+
+    proof_url = _col("proof_url")
 
     return {
         "id": row["id"],
@@ -200,6 +204,16 @@ def serialize_competition(
         "prize": row["prize"],
         "guide_url": row["guide_url"],
         "proof_url": proof_url,
+        "main_theme": _col("main_theme"),
+        "sub_themes": _col("sub_themes"),
+        "participant_rules": _col("participant_rules"),
+        "registration_timeline": _col("registration_timeline"),
+        "location": _col("location"),
+        "registration_fee": _col("registration_fee", "Gratis"),
+        "available_categories": _col("available_categories", row["category"]),
+        "event_mode": _col("event_mode", "Online"),
+        "proposal_template_url": _col("proposal_template_url"),
+        "booklet_url": _col("booklet_url"),
         "submitted_by": row["submitted_by"],
         "submitter": submitter_info,
         "created_at": row["created_at"],
@@ -1550,11 +1564,11 @@ class SentraHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": "Nama lengkap, NIM, dan email wajib diisi."})
                     return
 
-                if not re.fullmatch(r"\d{10}", nim):
+                if not re.fullmatch(r"\d{13}", nim):
                     self._send_json(
                         400,
                         {
-                            "error": "Format NIM standar UTU tidak valid. NIM harus terdiri dari tepat 10 digit angka (contoh: 2305902010)."
+                            "error": "Format NIM standar UTU tidak valid. NIM harus terdiri dari tepat 13 digit angka (contoh: 2405903040042)."
                         },
                     )
                     return
@@ -1634,6 +1648,18 @@ class SentraHandler(BaseHTTPRequestHandler):
                 prize = (body.get("prize") or "Sertifikat & Dana Pembinaan").strip()
                 guide_url = (body.get("guide_url") or "https://utu.ac.id").strip()
                 proof_url = (body.get("proof_url") or "").strip()
+                main_theme = (body.get("main_theme") or "").strip()
+                sub_themes = (body.get("sub_themes") or "").strip()
+                participant_rules = (body.get("participant_rules") or "").strip()
+                registration_timeline = (body.get("registration_timeline") or "").strip()
+                location = (body.get("location") or "").strip()
+                registration_fee = (body.get("registration_fee") or "Gratis").strip()
+                available_categories = (body.get("available_categories") or category).strip()
+                event_mode = (body.get("event_mode") or "Online").strip()
+                if event_mode not in ("Online", "Offline", "Hybrid"):
+                    event_mode = "Online"
+                proposal_template_url = (body.get("proposal_template_url") or "").strip()
+                booklet_url = (body.get("booklet_url") or "").strip()
 
                 if not title or not organizer or not deadline or not description:
                     self._send_json(400, {"error": "Judul lomba, penyelenggara, batas waktu, dan deskripsi wajib diisi."})
@@ -1657,8 +1683,11 @@ class SentraHandler(BaseHTTPRequestHandler):
                     """
                     INSERT INTO competitions (
                         title, organizer, category, level, deadline, registration_status,
-                        approval_status, description, prize, guide_url, proof_url, submitted_by, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        approval_status, description, prize, guide_url, proof_url,
+                        main_theme, sub_themes, participant_rules, registration_timeline,
+                        location, registration_fee, available_categories, event_mode,
+                        proposal_template_url, booklet_url, submitted_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         title,
@@ -1672,6 +1701,16 @@ class SentraHandler(BaseHTTPRequestHandler):
                         prize,
                         guide_url,
                         proof_url,
+                        main_theme,
+                        sub_themes,
+                        participant_rules,
+                        registration_timeline,
+                        location,
+                        registration_fee,
+                        available_categories,
+                        event_mode,
+                        proposal_template_url,
+                        booklet_url,
                         user["id"],
                         datetime.now().isoformat(timespec="seconds"),
                     ),
@@ -2255,7 +2294,7 @@ class SentraHandler(BaseHTTPRequestHandler):
                 category = (body.get("category") or "Template Proposal").strip()
                 description = (body.get("description") or "").strip()
                 file_format = (body.get("file_format") or "DOCX").strip().upper()
-                download_url = (body.get("download_url") or "/templates/template_proposal_pkm_utu.txt").strip()
+                download_url = (body.get("download_url") or "/templates/template_proposal_pkm_utu.docx").strip()
 
                 if not title or not description:
                     self._send_json(400, {"error": "Judul dan deskripsi template wajib diisi."})
@@ -2325,8 +2364,8 @@ class SentraHandler(BaseHTTPRequestHandler):
                 if not nim:
                     self._send_json(400, {"error": "NIM tidak boleh kosong."})
                     return
-                if user["role"] == "student" and not re.fullmatch(r"\d{10,15}", nim):
-                    self._send_json(400, {"error": "Format NIM tidak valid. NIM mahasiswa harus berupa 10–15 digit angka."})
+                if user["role"] == "student" and not re.fullmatch(r"\d{13}", nim):
+                    self._send_json(400, {"error": "Format NIM tidak valid. NIM mahasiswa harus berupa tepat 13 digit angka."})
                     return
                 if nim.lower() != (user["nim"] or "").lower():
                     dup_nim = conn.execute(

@@ -173,10 +173,24 @@ def _ensure_team_columns(cur: Any) -> None:
         ("simkatmawa_status", "TEXT NOT NULL DEFAULT 'pending_verification'"),
         ("biro_notes", "TEXT NOT NULL DEFAULT ''"),
     ]
+    new_comp_cols = [
+        ("proof_url", "TEXT NOT NULL DEFAULT ''"),
+        ("main_theme", "TEXT NOT NULL DEFAULT ''"),
+        ("sub_themes", "TEXT NOT NULL DEFAULT ''"),
+        ("participant_rules", "TEXT NOT NULL DEFAULT ''"),
+        ("registration_timeline", "TEXT NOT NULL DEFAULT ''"),
+        ("location", "TEXT NOT NULL DEFAULT ''"),
+        ("registration_fee", "TEXT NOT NULL DEFAULT ''"),
+        ("available_categories", "TEXT NOT NULL DEFAULT ''"),
+        ("event_mode", "TEXT NOT NULL DEFAULT 'Online'"),
+        ("proposal_template_url", "TEXT NOT NULL DEFAULT ''"),
+        ("booklet_url", "TEXT NOT NULL DEFAULT ''"),
+    ]
     if IS_POSTGRES:
         for col_name, col_def in new_team_cols:
             cur.execute(f"ALTER TABLE teams ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
-        cur.execute("ALTER TABLE competitions ADD COLUMN IF NOT EXISTS proof_url TEXT NOT NULL DEFAULT ''")
+        for col_name, col_def in new_comp_cols:
+            cur.execute(f"ALTER TABLE competitions ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
         return
 
     cols = {r["name"] for r in cur.execute("PRAGMA table_info(teams)").fetchall()}
@@ -185,8 +199,9 @@ def _ensure_team_columns(cur: Any) -> None:
             cur.execute(f"ALTER TABLE teams ADD COLUMN {col_name} {col_def}")
 
     comp_cols = {r["name"] for r in cur.execute("PRAGMA table_info(competitions)").fetchall()}
-    if "proof_url" not in comp_cols:
-        cur.execute("ALTER TABLE competitions ADD COLUMN proof_url TEXT NOT NULL DEFAULT ''")
+    for col_name, col_def in new_comp_cols:
+        if col_name not in comp_cols:
+            cur.execute(f"ALTER TABLE competitions ADD COLUMN {col_name} {col_def}")
 
     comp_sql_row = cur.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='competitions'"
@@ -295,6 +310,16 @@ def init_db(force_reset: bool = False) -> None:
             prize TEXT NOT NULL DEFAULT '',
             guide_url TEXT NOT NULL DEFAULT '',
             proof_url TEXT NOT NULL DEFAULT '',
+            main_theme TEXT NOT NULL DEFAULT '',
+            sub_themes TEXT NOT NULL DEFAULT '',
+            participant_rules TEXT NOT NULL DEFAULT '',
+            registration_timeline TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            registration_fee TEXT NOT NULL DEFAULT '',
+            available_categories TEXT NOT NULL DEFAULT '',
+            event_mode TEXT NOT NULL DEFAULT 'Online',
+            proposal_template_url TEXT NOT NULL DEFAULT '',
+            booklet_url TEXT NOT NULL DEFAULT '',
             submitted_by INTEGER,
             created_at TEXT NOT NULL,
             FOREIGN KEY (submitted_by) REFERENCES users(id) ON DELETE SET NULL
@@ -445,6 +470,16 @@ def init_db(force_reset: bool = False) -> None:
         cur.execute(
             "UPDATE users SET nim = '2405903040097' WHERE email = 'tiara.ti@mhs.utu.ac.id' AND nim != '2405903040097'"
         )
+        for old_t, new_t in [
+            ("/templates/template_proposal_pkm_utu.txt", "/templates/template_proposal_pkm_utu.docx"),
+            ("/templates/surat_pengantar_dekan_lomba.txt", "/templates/surat_pengantar_dekan_lomba.docx"),
+            ("/templates/lembar_pengesahan_pembimbing.txt", "/templates/lembar_pengesahan_pembimbing.docx"),
+            ("/templates/panduan_administrasi_simkatmawa_utu.txt", "/templates/panduan_administrasi_simkatmawa_utu.pdf"),
+        ]:
+            cur.execute(
+                "UPDATE document_templates SET download_url = ? WHERE download_url = ?",
+                (new_t, old_t),
+            )
         cur.execute(
             "UPDATE users SET nim = '2405903040023' WHERE email = 'diona.ti@mhs.utu.ac.id' AND nim != '2405903040023'"
         )
@@ -623,7 +658,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
     users_seed = [
         {
             "name": "Natasha Kay Loovi",
-            "nim": "2205903040",
+            "nim": "2205903040001",
             "email": "farhan.ti@utu.ac.id",
             "role": "student",
             "faculty": "Fakultas Teknik",
@@ -658,7 +693,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
         },
         {
             "name": "Cut Putri Nadia",
-            "nim": "2305902010",
+            "nim": "2305902010002",
             "email": "putri.manajemen@utu.ac.id",
             "role": "student",
             "faculty": "Fakultas Ekonomi",
@@ -686,7 +721,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
         },
         {
             "name": "Rahmat Hidayat",
-            "nim": "2205901020",
+            "nim": "2205901020003",
             "email": "rahmat.agribisnis@utu.ac.id",
             "role": "student",
             "faculty": "Fakultas Pertanian",
@@ -714,7 +749,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
         },
         {
             "name": "Siti Aisyah Meutia",
-            "nim": "2305904010",
+            "nim": "2305904010004",
             "email": "aisyah.kelautan@utu.ac.id",
             "role": "student",
             "faculty": "Fakultas Perikanan dan Ilmu Kelautan",
@@ -742,7 +777,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
         },
         {
             "name": "Arif Maulana",
-            "nim": "2105903020",
+            "nim": "2105903020005",
             "email": "arif.industri@utu.ac.id",
             "role": "student",
             "faculty": "Fakultas Teknik",
@@ -770,7 +805,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
         },
         {
             "name": "Riska Ramadhani",
-            "nim": "2305905020",
+            "nim": "2305905020006",
             "email": "riska.ilkom@mhs.utu.ac.id",
             "role": "student",
             "faculty": "Fakultas Ilmu Sosial dan Ilmu Politik",
@@ -798,7 +833,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
         },
         {
             "name": "Naufal Azhari",
-            "nim": "2205906010",
+            "nim": "2205906010007",
             "email": "naufal.fkm@mhs.utu.ac.id",
             "role": "student",
             "faculty": "Fakultas Kesehatan Masyarakat",
@@ -958,8 +993,18 @@ def seed_data(conn: sqlite3.Connection) -> None:
             "registration_status": "Segera Tutup",
             "approval_status": "approved",
             "description": "Ajang bergengsi pendanaan proposal riset, karsa cipta, pengabdian masyarakat, dan kewirausahaan mahasiswa menuju PIMNAS. Seleksi internal UTU wajib mengunggah proposal akhir sebelum batas waktu.",
-            "prize": "Dana Hibah Riset s.d. Rp 10.000.000 + Tiket PIMNAS",
+            "prize": "Dana Hibah Riset s.d. Rp 10.000.000 + Tiket PIMNAS + Sertifikat Nasional",
             "guide_url": "https://simbelmawa.kemdikbud.go.id",
+            "main_theme": "Inovasi Mahasiswa Berdampak untuk Pembangunan Berkelanjutan",
+            "sub_themes": "Riset Eksakta, Riset Sosial Humaniora, Karsa Cipta, Kewirausahaan, Pengabdian Masyarakat, Penerapan IPTEK",
+            "participant_rules": "Mahasiswa aktif S1/D4 terdaftar di PDDikti; 1 tim terdiri dari 3–5 mahasiswa (lintas prodi/angkatan dianjurkan); didampingi 1 Dosen Pendamping ber-NIDN.",
+            "registration_timeline": "Seleksi Internal UTU: s.d. H-2 Deadline • Unggah Simbelmawa: Minggu berikutnya • Pelaksanaan & Monev: Juli–Oktober 2026 • PIMNAS: November 2026",
+            "location": "Daring (Simbelmawa) & Luring PIMNAS di Kampus Tuan Rumah",
+            "registration_fee": "Gratis (Didanai Kemdiktisaintek & UTU)",
+            "available_categories": "PKM-RE, PKM-RSH, PKM-K, PKM-PM, PKM-PI, PKM-KC, PKM-KI, PKM-VGK, PKM-GFT, PKM-AI",
+            "event_mode": "Hybrid",
+            "proposal_template_url": "/templates/template_proposal_pkm_utu.docx",
+            "booklet_url": "/templates/panduan_administrasi_simkatmawa_utu.pdf",
             "submitted_by": user_ids["admin@utu.ac.id"]
         },
         {
@@ -971,8 +1016,18 @@ def seed_data(conn: sqlite3.Connection) -> None:
             "registration_status": "Segera Tutup",
             "approval_status": "approved",
             "description": "Kompetisi TIK nasional mencakup divisi Pengembangan Perangkat Lunak, Desain Pengalaman Pengguna (UX), Kota Cerdas, Data Mining, dan Keamanan Siber.",
-            "prize": "Medali Puspresnas + Sertifikat SIMKATMAWA + Pembinaan",
+            "prize": "Medali Puspresnas + Sertifikat SIMKATMAWA + Pembinaan & Uang Apresiasi",
             "guide_url": "https://gemastik.kemdikbud.go.id",
+            "main_theme": "Transformasi Digital Cerdas untuk Ketahanan dan Kemandirian Bangsa",
+            "sub_themes": "Smart Disaster Management, Inclusive UX, Cyber Defense, Big Data & AI, Smart City",
+            "participant_rules": "Mahasiswa aktif S1/Diploma UTU (maksimal 3 mahasiswa per tim dari perguruan tinggi yang sama); wajib menyertakan surat delegasi kampus.",
+            "registration_timeline": "Pendaftaran Tim & Unggah Proposal: s.d. 6 Hari Lagi • Penyisihan Daring: Agustus 2026 • Final Luring: September 2026",
+            "location": "Babak Penyisihan Online & Babak Final di Universitas Tuan Rumah",
+            "registration_fee": "Gratis",
+            "available_categories": "Pemrograman, Keamanan Siber, Penambangan Data, Desain Pengalaman Pengguna (UX), Animasi, Kota Cerdas, Karya Tulis Ilmiah TIK, Pengembangan Perangkat Lunak",
+            "event_mode": "Hybrid",
+            "proposal_template_url": "/templates/template_proposal_pkm_utu.docx",
+            "booklet_url": "/templates/panduan_administrasi_simkatmawa_utu.pdf",
             "submitted_by": user_ids["farhan.ti@utu.ac.id"]
         },
         {
@@ -984,8 +1039,18 @@ def seed_data(conn: sqlite3.Connection) -> None:
             "registration_status": "Segera Tutup",
             "approval_status": "approved",
             "description": "Tantangan inovasi 48 jam membangun solusi digital sektor perikanan tangkap, budidaya pesisir cerdas, dan rantai pasok hasil laut berbasis AI & IoT.",
-            "prize": "Total Hadiah Rp 75.000.000 + Inkubasi Startup Maritim",
+            "prize": "Total Hadiah Rp 75.000.000 + Inkubasi Startup Maritim + Sertifikat Nasional",
             "guide_url": "https://kkp.go.id/hackathon-blue-economy",
+            "main_theme": "Ekonomi Biru Berkelanjutan Berbasis Teknologi Maritim Cerdas",
+            "sub_themes": "Smart Aquaculture IoT, Traceability Hasil Laut, Mitigasi Bencana Pesisir, Pemetaan Sumber Daya Laut",
+            "participant_rules": "Tim terdiri dari 2–4 mahasiswa aktif lintas jurusan (disarankan kombinasi Teknik/IT dan Kelautan/Perikanan); wajib membawa prototipe awal/wireframe.",
+            "registration_timeline": "Batas Pendaftaran: Besok • Seleksi Proposal: 3 Hari pasca-tutup • Hackathon 48 Jam & Pitching: Akhir Bulan",
+            "location": "Jakarta (Gedung Mina Bahari KKP) & Sesi Penyisihan Online",
+            "registration_fee": "Gratis (Akomodasi Finalis Ditanggung Panitia)",
+            "available_categories": "Smart Aquaculture & IoT, Digital Fisheries Supply Chain, Marine GIS & Climate Tech",
+            "event_mode": "Hybrid",
+            "proposal_template_url": "/templates/surat_pengantar_dekan_lomba.docx",
+            "booklet_url": "/templates/panduan_administrasi_simkatmawa_utu.pdf",
             "submitted_by": user_ids["aisyah.kelautan@utu.ac.id"]
         },
         {
@@ -1126,8 +1191,11 @@ def seed_data(conn: sqlite3.Connection) -> None:
             """
             INSERT INTO competitions (
                 title, organizer, category, level, deadline, registration_status,
-                approval_status, description, prize, guide_url, submitted_by, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                approval_status, description, prize, guide_url,
+                main_theme, sub_themes, participant_rules, registration_timeline,
+                location, registration_fee, available_categories, event_mode,
+                proposal_template_url, booklet_url, submitted_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 c["title"],
@@ -1140,6 +1208,16 @@ def seed_data(conn: sqlite3.Connection) -> None:
                 c["description"],
                 c["prize"],
                 c["guide_url"],
+                c.get("main_theme", f"Inovasi & Prestasi Mahasiswa Bidang {c['category']}"),
+                c.get("sub_themes", f"Pengembangan Karya {c['category']}, Teknologi Terapan, Dampak Sosial Ekonomi"),
+                c.get("participant_rules", "Mahasiswa aktif S1/D4 terdaftar di PDDikti; tim terdiri dari 2–4 mahasiswa lintas prodi/fakultas dengan 1 Dosen Pendamping."),
+                c.get("registration_timeline", f"Pendaftaran dibuka hingga {c['deadline']} • Penilaian Berkas & Babak Final menyusul sesuai jadwal penyelenggara."),
+                c.get("location", "Daring / Kampus Penyelenggara"),
+                c.get("registration_fee", "Gratis"),
+                c.get("available_categories", c["category"]),
+                c.get("event_mode", "Online" if c["level"] == "Internasional" else "Hybrid"),
+                c.get("proposal_template_url", "/templates/template_proposal_pkm_utu.docx"),
+                c.get("booklet_url", "/templates/panduan_administrasi_simkatmawa_utu.pdf"),
                 c["submitted_by"],
                 now_iso,
             ),
@@ -1590,7 +1668,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
             "Template Proposal",
             "Format kerangka proposal resmi Program Kreativitas Mahasiswa (skema PKM-RE, PKM-KC, PKM-K, PKM-PM) lengkap dengan pedoman lembar pengesahan internal UTU.",
             "DOCX",
-            "/templates/template_proposal_pkm_utu.txt",
+            "/templates/template_proposal_pkm_utu.docx",
             now_iso,
         ),
         (
@@ -1598,7 +1676,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
             "Surat Pengantar",
             "Draft surat permohonan pengantar dan rekomendasi Dekan / Wakil Dekan Kemahasiswaan untuk pendaftaran kompetisi tingkat regional dan nasional.",
             "DOCX",
-            "/templates/surat_pengantar_dekan_lomba.txt",
+            "/templates/surat_pengantar_dekan_lomba.docx",
             now_iso,
         ),
         (
@@ -1606,7 +1684,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
             "Lembar Pengesahan",
             "Format standar persetujuan dan pengesahan karya/proposal oleh Dosen Pembimbing untuk arsip administrasi kemahasiswaan UTU.",
             "DOCX",
-            "/templates/lembar_pengesahan_pembimbing.txt",
+            "/templates/lembar_pengesahan_pembimbing.docx",
             now_iso,
         ),
         (
@@ -1614,7 +1692,7 @@ def seed_data(conn: sqlite3.Connection) -> None:
             "Panduan Lomba",
             "Buku panduan syarat klaim prestasi mandiri, bukti sertifikat juara, serta alur konversi SKS mata kuliah kegiatan kompetisi mahasiswa.",
             "PDF",
-            "/templates/panduan_administrasi_simkatmawa_utu.txt",
+            "/templates/panduan_administrasi_simkatmawa_utu.pdf",
             now_iso,
         ),
     ]
