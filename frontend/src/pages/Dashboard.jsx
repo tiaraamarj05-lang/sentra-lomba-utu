@@ -10,6 +10,24 @@ window.UTU.DashboardPage = ({
   onOpenApplyTeam,
 }) => {
   const { Icon, getUrgencyStyle, formatDateID, getInitials } = window.UTU;
+  const M = window.UTU.motion || { button: "button", div: "div" };
+
+  React.useEffect(() => {
+    if (!window.gsap) return;
+    const els = document.querySelectorAll(".utu-stat-counter");
+    els.forEach((el) => {
+      const targetVal = Number(el.getAttribute("data-target") || "0");
+      const counter = { val: 0 };
+      window.gsap.to(counter, {
+        val: targetVal,
+        duration: 0.9,
+        ease: "power2.out",
+        onUpdate: () => {
+          el.textContent = String(Math.round(counter.val));
+        },
+      });
+    });
+  }, [stats]);
 
   const urgentCompetitions = competitions
     .filter((c) => c.days_left >= 0 && c.days_left <= 7)
@@ -58,79 +76,122 @@ window.UTU.DashboardPage = ({
     },
   ];
 
+  const tickerItems = (urgentCompetitions.length > 0 ? urgentCompetitions : competitions.slice(0, 4)).map(
+    (c) => `${c.title} (${c.countdown_label})`
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
+      {/* Dynamic Announcement / Deadline Ticker */}
+      {tickerItems.length > 0 && (
+        <button
+          type="button"
+          onClick={() => onNavigate("competitions")}
+          className="w-full text-left rounded-xl bg-white/95 border border-slate-200 px-3 py-2 flex items-center gap-3 overflow-hidden hover:border-[#38BDF8] transition-colors shadow-sm"
+        >
+          <span className="shrink-0 px-2 py-0.5 rounded bg-[#090E1A] text-amber-400 text-[10px] font-extrabold uppercase tracking-wider">
+            Tenggat Terdekat
+          </span>
+          <div className="utu-marquee-wrap flex-1 overflow-hidden min-w-0">
+            <div className="utu-marquee-track items-center gap-6 text-xs font-medium text-slate-700 whitespace-nowrap">
+              {[0, 1].map((dup) => (
+                <div key={dup} className="flex items-center gap-6 pr-6">
+                  {tickerItems.map((txt, idx) => (
+                    <React.Fragment key={idx}>
+                      <span>{txt}</span>
+                      <span className="text-slate-300">&bull;</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </button>
+      )}
+
       {/* Hero Banner */}
-      <div className="glass-hero rounded-3xl p-6 sm:p-8 text-white shadow-lg">
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-2.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-[#38BDF8]">
-              <Icon name="Compass" className="w-3.5 h-3.5" />
-              <span>
+      <div className="glass-hero rounded-2xl sm:rounded-3xl p-4 sm:p-7 text-white shadow-lg">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-amber-400">
+              <span className="w-4 h-px bg-amber-400/80" />
+              <span className="truncate">
                 {user.role === "admin"
-                  ? "Panel Kendali Akademik dan Kemahasiswaan UTU"
+                  ? "Panel Kendali Akademik & Kemahasiswaan UTU"
                   : `${user.faculty} • ${user.study_program}`}
               </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Selamat datang, {user.name}!
+            <h2 className="text-xl sm:text-3xl font-black tracking-tight">
+              Selamat datang, {user.name}
             </h2>
-            <p className="text-sm sm:text-base text-sky-100/90 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed line-clamp-2 sm:line-clamp-none">
               {user.role === "admin"
                 ? `Terdapat ${stats?.pending_verifications || 0} pengajuan lomba mahasiswa yang menunggu verifikasi serta ${stats?.cross_prodi_teams || 0} tim lintas program studi yang siap dipantau untuk pelaporan SIMKATMAWA.`
-                : "Temukan lomba bergengsi sesuai minat Anda, pantau hitungan mundur deadline, dan bentuk tim multidisiplin lintas program studi di Universitas Teuku Umar."}
+                : "Pantau tenggat perlombaan, kelola keanggotaan tim lintas program studi, dan lengkapi rekam prestasi SIMKATMAWA Universitas Teuku Umar."}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate("matchmaking")}
-              className="px-4 py-2.5 rounded-xl bg-[#38BDF8] hover:bg-sky-300 text-[#0F172A] font-bold text-sm shadow-md flex items-center gap-2 transition-colors"
+              className="px-3 sm:px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow-md flex items-center justify-center gap-1.5 sm:gap-2 transition-colors"
             >
-              <Icon name="Users" className="w-4 h-4" />
-              Cari Tim Matchmaking
+              <Icon name="Users" className="w-4 h-4 shrink-0" />
+              <span className="truncate">Matchmaking</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate(user.role === "admin" ? "admin" : "competitions")}
-              className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold text-sm flex items-center gap-2 transition-colors"
+              className="px-3 sm:px-4 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors"
             >
-              <Icon name={user.role === "admin" ? "ShieldCheck" : "Trophy"} className="w-4 h-4" />
-              {user.role === "admin" ? "Verifikasi & SIMKATMAWA" : "Jelajahi Lomba"}
+              <Icon name={user.role === "admin" ? "ShieldCheck" : "Trophy"} className="w-4 h-4 shrink-0 text-sky-400" />
+              <span className="truncate">{user.role === "admin" ? "Verifikasi" : "Jelajahi Lomba"}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 4 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {statCards.map((card) => (
-          <button
+      {/* 4 Summary Cards (Compact 2-column grid on mobile) */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        {statCards.map((card, idx) => (
+          <M.button
             key={card.label}
             type="button"
             onClick={card.onClick}
-            className="glass-card rounded-2xl p-5 text-left hover:border-[#38BDF8] hover:-translate-y-0.5 transition-all group"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: idx * 0.06 }}
+            whileHover={{ y: -4 }}
+            whileTap={{ scale: 0.985 }}
+            className="glass-card rounded-2xl p-3.5 sm:p-5 text-left hover:border-[#38BDF8] transition-colors group"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-slate-500">{card.label}</p>
-                <p className="text-3xl font-extrabold text-[#0F172A] mt-1.5">{card.value}</p>
+            <div className="flex items-start justify-between gap-2 sm:gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] sm:text-xs font-semibold text-slate-500 leading-tight line-clamp-2">
+                  {card.label}
+                </p>
+                <p
+                  className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] mt-1 sm:mt-1.5 utu-stat-counter"
+                  data-target={card.value}
+                >
+                  {card.value}
+                </p>
               </div>
               <div
-                className={`w-11 h-11 rounded-2xl bg-gradient-to-br ${card.accent} text-white flex items-center justify-center shadow-sm shrink-0`}
+                className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br ${card.accent} text-white flex items-center justify-center shadow-sm shrink-0`}
               >
-                <Icon name={card.icon} className="w-5 h-5" />
+                <Icon name={card.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
             </div>
-            <p className="text-xs text-slate-500 mt-3 flex items-center justify-between">
-              <span>{card.sub}</span>
+            <p className="text-[10px] sm:text-xs text-slate-500 mt-2 sm:mt-3 flex items-center justify-between gap-1">
+              <span className="truncate">{card.sub}</span>
               <Icon
                 name="ChevronRight"
-                className="w-4 h-4 text-slate-400 group-hover:text-[#0284C7] group-hover:translate-x-0.5 transition-all"
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 group-hover:text-[#0284C7] group-hover:translate-x-0.5 transition-all shrink-0"
               />
             </p>
-          </button>
+          </M.button>
         ))}
       </div>
 

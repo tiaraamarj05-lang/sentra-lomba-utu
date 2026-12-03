@@ -14,7 +14,7 @@ window.UTU.Templates = function Templates({ currentUser, onNavigate }) {
   const [newCategory, setNewCategory] = React.useState("Template Proposal");
   const [newDescription, setNewDescription] = React.useState("");
   const [newFileFormat, setNewFileFormat] = React.useState("DOCX");
-  const [newDownloadUrl, setNewDownloadUrl] = React.useState("/templates/template_proposal_pkm_utu.txt");
+  const [newDownloadUrl, setNewDownloadUrl] = React.useState("/templates/template_proposal_pkm_utu.docx");
   const [submitting, setSubmitting] = React.useState(false);
 
   const categories = [
@@ -304,7 +304,7 @@ window.UTU.Templates = function Templates({ currentUser, onNavigate }) {
                   required
                   value={newDownloadUrl}
                   onChange={(e) => setNewDownloadUrl(e.target.value)}
-                  placeholder="/templates/nama_file.txt atau URL berkas"
+                  placeholder="/templates/nama_file.docx atau URL berkas"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">

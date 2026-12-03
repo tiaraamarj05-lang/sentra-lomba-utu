@@ -36,6 +36,7 @@ window.UTU.MatchmakingPage = ({
   const [facultyFilter, setFacultyFilter] = React.useState("Semua");
   const [talentSearch, setTalentSearch] = React.useState("");
   const [selectedStudentModal, setSelectedStudentModal] = React.useState(null);
+  const [detailTeamModal, setDetailTeamModal] = React.useState(null);
   const [processingAppId, setProcessingAppId] = React.useState(null);
   const [processingInvId, setProcessingInvId] = React.useState(null);
 
@@ -276,16 +277,12 @@ window.UTU.MatchmakingPage = ({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0369A1] text-[11px] font-bold mb-1.5">
-            <Icon name="Sparkles" className="w-3.5 h-3.5" />
-            FITUR UNGGULAN UTU
-          </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F172A]">
+          <h2 className="text-lg sm:text-2xl font-extrabold text-[#0F172A]">
             Team Matchmaking Lintas Program Studi
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+          <p className="hidden sm:block text-xs sm:text-sm text-slate-500 mt-0.5">
             Temukan rekan tim multidisiplin antar fakultas UTU dengan pencocokan skor keahlian otomatis.
           </p>
         </div>
@@ -302,34 +299,34 @@ window.UTU.MatchmakingPage = ({
         )}
       </div>
 
-      {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2 p-1.5 bg-white border border-slate-200 rounded-2xl w-fit">
+      {/* Sub-tabs (Horizontal scroll on mobile) */}
+      <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 bg-white border border-slate-200 rounded-2xl w-full sm:w-fit overflow-x-auto scrollbar-none">
         <button
           type="button"
           onClick={() => setTab("openings")}
-          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+          className={`whitespace-nowrap px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shrink-0 ${
             tab === "openings"
               ? "bg-[#0F172A] text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-100"
           }`}
         >
-          Lowongan Tim Aktif ({teams.filter((t) => t.status === "open").length})
+          Lowongan Tim ({teams.filter((t) => t.status === "open").length})
         </button>
 
         {user.role === "student" && (
           <button
             type="button"
             onClick={() => setTab("my_teams")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+            className={`whitespace-nowrap px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 transition-all shrink-0 ${
               tab === "my_teams"
                 ? "bg-[#0F172A] text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            <span>Tim, Undangan &amp; Lamaran</span>
+            <span>Tim &amp; Undangan</span>
             {totalPendingInbox > 0 && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#38BDF8] text-[#0F172A]">
-                {totalPendingInbox} Baru
+                {totalPendingInbox}
               </span>
             )}
           </button>
@@ -338,7 +335,7 @@ window.UTU.MatchmakingPage = ({
         <button
           type="button"
           onClick={() => setTab("talents")}
-          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+          className={`whitespace-nowrap px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all shrink-0 ${
             tab === "talents"
               ? "bg-[#0F172A] text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-100"
@@ -384,9 +381,9 @@ window.UTU.MatchmakingPage = ({
               return (
                 <div
                   key={team.id}
-                  className="glass-card rounded-3xl p-5 sm:p-6 flex flex-col justify-between hover:border-[#38BDF8] transition-all"
+                  className="glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col justify-between hover:border-[#38BDF8] transition-all"
                 >
-                  <div className="space-y-3.5">
+                  <div className="space-y-2.5 sm:space-y-3.5">
                     {/* Top Row: Badges + Match Score */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -421,44 +418,25 @@ window.UTU.MatchmakingPage = ({
 
                     {/* Team Name & Title */}
                     <div>
-                      <p className="text-xs font-bold text-[#0284C7] uppercase tracking-wider">
+                      <p className="text-xs font-bold text-[#0284C7] uppercase tracking-wider truncate">
                         Tim {team.team_name} • {team.competition_title}
                       </p>
-                      <h3 className="text-base font-extrabold text-[#0F172A] mt-1 leading-snug">
+                      <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] mt-1 leading-snug line-clamp-2">
                         {team.title}
                       </h3>
-                      <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">{team.description}</p>
                     </div>
 
-                    {/* Match Reasons if any */}
-                    {match && match.reasons?.length > 0 && (
-                      <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/80 flex flex-wrap gap-1.5">
-                        {match.reasons.map((r, i) => (
-                          <span
-                            key={i}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0369A1]"
-                          >
-                            <Icon name="CheckCircle2" className="w-3 h-3 text-[#0284C7]" />
-                            {r}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Needed Skills */}
+                    {/* Needed Skills (Max 3 on Card; full list in Detail Tim) */}
                     <div>
-                      <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                        Keahlian yang Dibutuhkan (Needed Skills)
-                      </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {team.needed_skills.map((sk) => {
+                        {team.needed_skills.map((sk, skIdx) => {
                           const isHit = userSkillsLower.some(
                             (us) => us.includes(sk.toLowerCase()) || sk.toLowerCase().includes(us)
                           );
                           return (
                             <span
                               key={sk}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                              className={`${skIdx >= 3 ? "hidden" : "inline-flex"} px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
                                 isHit
                                   ? "bg-emerald-50 text-emerald-800 border-emerald-300"
                                   : "bg-white text-slate-700 border-slate-200"
@@ -468,41 +446,22 @@ window.UTU.MatchmakingPage = ({
                             </span>
                           );
                         })}
+                        {team.needed_skills.length > 3 && (
+                          <span className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600">
+                            +{team.needed_skills.length - 3} skill
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    {/* Target Faculties/Programs */}
-                    {(team.target_faculties.length > 0 || team.target_programs.length > 0) && (
-                      <div className="text-[11px] text-slate-500">
-                        <span className="font-semibold text-slate-700">Target Lintas Prodi/Fakultas: </span>
-                        {[...team.target_programs, ...team.target_faculties].join(", ")}
-                      </div>
-                    )}
-
-                    {/* Current Members */}
-                    <div className="pt-2 border-t border-slate-100">
-                      <p className="text-[11px] font-bold text-slate-500 mb-1.5">
-                        Anggota Saat Ini ({team.distinct_programs.length} Program Studi):
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {team.members.map((m) => (
-                          <div
-                            key={m.user_id}
-                            className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200/80"
-                          >
-                            <span
-                              className="w-5 h-5 rounded-md text-white text-[9px] font-bold flex items-center justify-center"
-                              style={{ backgroundColor: m.avatar_color }}
-                            >
-                              {getInitials(m.name)}
-                            </span>
-                            <span className="text-[11px] font-semibold text-[#0F172A]">{m.name}</span>
-                            <span className="text-[10px] text-[#0284C7] font-medium">
-                              ({m.study_program})
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+                    {/* Compact Members Summary */}
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-600 font-medium">
+                      <span>
+                        Anggota: <strong className="text-[#0F172A]">{team.current_members_count}/{team.max_members}</strong>
+                      </span>
+                      <span className="text-[#0284C7] font-semibold">
+                        {team.distinct_programs.length} Program Studi
+                      </span>
                     </div>
                   </div>
 
@@ -515,8 +474,18 @@ window.UTU.MatchmakingPage = ({
                       Deadline: {team.competition_countdown?.label}
                     </span>
 
-                    {user.role === "student" && (
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setDetailTeamModal(team)}
+                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-bold flex items-center gap-1.5"
+                      >
+                        <Icon name="Info" className="w-3.5 h-3.5 text-[#0284C7]" />
+                        Detail Tim
+                      </button>
+
+                      {user.role === "student" && (
+                        <>
                         {(team.is_leader || team.is_member) && (
                           <button
                             type="button"
@@ -565,8 +534,9 @@ window.UTU.MatchmakingPage = ({
                             Ajukan Gabung Tim
                           </button>
                         )}
-                      </div>
-                    )}
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -1015,16 +985,22 @@ window.UTU.MatchmakingPage = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {talents.map((st) => (
-              <div
+            {talents.map((st) => {
+              const M = window.UTU.motion || { div: "div" };
+              return (
+              <M.div
                 key={st.id}
-                className="glass-card rounded-3xl p-5 flex flex-col justify-between hover:border-[#38BDF8] transition-all"
+                whileHover={{ y: -4 }}
+                transition={{ duration: 0.2 }}
+                className="glass-card rounded-3xl overflow-hidden flex flex-col justify-between hover:border-[#38BDF8] hover:shadow-lg transition-colors"
               >
+                <div className="h-1.5 w-full bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0284C7]" />
+                <div className="p-5 flex-1 flex flex-col justify-between">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className="w-11 h-11 rounded-2xl text-white font-bold text-sm flex items-center justify-center shrink-0"
+                        className="w-11 h-11 rounded-2xl text-white font-bold text-sm flex items-center justify-center shrink-0 ring-2 ring-sky-100 shadow-sm"
                         style={{ backgroundColor: st.avatar_color }}
                       >
                         {getInitials(st.name)}
@@ -1051,7 +1027,7 @@ window.UTU.MatchmakingPage = ({
                   <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{st.bio}</p>
 
                   <div className="flex flex-wrap gap-1.5">
-                    {st.skills.map((sk) => {
+                    {st.skills.slice(0, 3).map((sk) => {
                       const hit = st.match_info?.matched_skills?.includes(sk);
                       return (
                         <span
@@ -1066,6 +1042,11 @@ window.UTU.MatchmakingPage = ({
                         </span>
                       );
                     })}
+                    {st.skills.length > 3 && (
+                      <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600">
+                        +{st.skills.length - 3}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -1092,7 +1073,7 @@ window.UTU.MatchmakingPage = ({
                         className="flex-1 py-2 px-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0369A1] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Icon name="MessageCircle" className="w-3.5 h-3.5" />
-                        Kirim Pesan / Chat
+                        Chat
                       </button>
                       {user.role === "student" && (
                         <button
@@ -1101,14 +1082,16 @@ window.UTU.MatchmakingPage = ({
                           className="flex-1 py-2 px-2.5 rounded-xl bg-[#1E3A8A] hover:bg-[#0F172A] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                         >
                           <Icon name="UserPlus" className="w-3.5 h-3.5 text-[#38BDF8]" />
-                          Undang ke Tim
+                          Undang Tim
                         </button>
                       )}
                     </div>
                   )}
                 </div>
-              </div>
-            ))}
+                </div>
+              </M.div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -1118,6 +1101,7 @@ window.UTU.MatchmakingPage = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
           <form
             onSubmit={handleCreateTeam}
+            data-lenis-prevent
             className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
@@ -1302,101 +1286,220 @@ window.UTU.MatchmakingPage = ({
       )}
 
       {/* Modal: Student Portfolio Viewer */}
-      {selectedStudentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[88vh] overflow-y-auto custom-scroll p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+      {selectedStudentModal && (() => {
+        const M = window.UTU.motion || { div: "div" };
+        const stu = selectedStudentModal;
+        return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-sm">
+          <M.div
+            data-lenis-prevent
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[88vh] overflow-y-auto custom-scroll shadow-2xl overflow-hidden"
+          >
+            {/* Header Banner */}
+            <div className="bg-[#090E1A] px-6 py-5 text-white flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
                 <div
-                  className="w-12 h-12 rounded-2xl text-white font-bold flex items-center justify-center"
-                  style={{ backgroundColor: selectedStudentModal.avatar_color }}
+                  className="w-14 h-14 rounded-2xl text-white font-extrabold text-lg flex items-center justify-center shrink-0 ring-2 ring-white/20 shadow-md"
+                  style={{ backgroundColor: stu.avatar_color }}
                 >
-                  {getInitials(selectedStudentModal.name)}
+                  {getInitials(stu.name)}
                 </div>
-                <div>
-                  <h3 className="text-lg font-extrabold text-[#0F172A]">
-                    {selectedStudentModal.name}
-                  </h3>
-                  <p className="text-xs font-semibold text-[#0284C7]">
-                    NIM {selectedStudentModal.nim} • {selectedStudentModal.study_program}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h3 className="text-base sm:text-lg font-extrabold text-white truncate">
+                      {stu.name}
+                    </h3>
+                    {stu.is_utu_verified && <VerifiedBadge compact={true} />}
+                  </div>
+                  <p className="text-xs font-semibold text-sky-300 truncate mt-0.5">
+                    NIM {stu.nim} • {stu.study_program}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    {selectedStudentModal.faculty} • Semester {selectedStudentModal.semester}
+                  <p className="text-[11px] text-slate-400 truncate">
+                    {stu.faculty} • Semester {stu.semester}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedStudentModal(null)}
-                className="p-2 rounded-xl hover:bg-slate-100 text-slate-500"
+                className="p-2 rounded-xl hover:bg-white/10 text-slate-300 shrink-0"
               >
                 <Icon name="X" className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-sm text-slate-700 leading-relaxed">{selectedStudentModal.bio}</p>
-
-            <div>
-              <p className="text-xs font-bold text-slate-500 uppercase mb-1.5">Keahlian</p>
-              <div className="flex flex-wrap gap-1.5">
-                {selectedStudentModal.skills.map((s) => (
-                  <span
-                    key={s}
-                    className="px-2.5 py-1 rounded-lg bg-sky-50 text-[#0369A1] text-xs font-semibold"
-                  >
-                    {s}
+            <div className="p-5 sm:p-6 space-y-4">
+              {/* Status & Match Score */}
+              <div className="flex flex-wrap items-center gap-2">
+                {stu.open_to_team && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    Open to Team
                   </span>
-                ))}
+                )}
+                {stu.match_info && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#090E1A] text-amber-300 text-[11px] font-extrabold">
+                    {stu.match_info.match_score}% Cocok dengan Tim Anda
+                  </span>
+                )}
               </div>
-            </div>
 
-            {selectedStudentModal.projects?.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-500 uppercase">Portofolio Proyek</p>
-                {selectedStudentModal.projects.map((p, i) => (
-                  <div key={i} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
-                    <p className="text-sm font-bold text-[#0F172A]">
-                      {p.title} ({p.year})
-                    </p>
-                    <p className="text-xs text-[#0284C7] font-semibold">{p.role}</p>
-                    <p className="text-xs text-slate-600 mt-1">{p.description}</p>
+              {stu.bio && (
+                <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{stu.bio}</p>
+              )}
+
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Keahlian
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(stu.skills || []).map((s) => {
+                    const hit = stu.match_info?.matched_skills?.includes(s);
+                    return (
+                      <span
+                        key={s}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                          hit
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-sky-50 text-[#0369A1] border-sky-200/70"
+                        }`}
+                      >
+                        {hit ? `✓ ${s}` : s}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {stu.competition_interests?.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Minat Bidang Lomba
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {stu.competition_interests.map((ci) => (
+                      <span
+                        key={ci}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold"
+                      >
+                        {ci}
+                      </span>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 text-xs">
-              {selectedStudentModal.portfolio_links?.github && (
-                <a
-                  href={selectedStudentModal.portfolio_links.github}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-semibold"
-                >
-                  GitHub
-                </a>
+                </div>
               )}
-              {selectedStudentModal.portfolio_links?.linkedin && (
-                <a
-                  href={selectedStudentModal.portfolio_links.linkedin}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 rounded-xl bg-[#0284C7] text-white font-semibold"
-                >
-                  LinkedIn
-                </a>
+
+              {stu.projects?.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Portofolio Proyek
+                  </p>
+                  {stu.projects.map((p, i) => (
+                    <div key={i} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-bold text-[#0F172A]">
+                          {p.title} {p.year ? `(${p.year})` : ""}
+                        </p>
+                        {p.link && (
+                          <a
+                            href={p.link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] font-bold text-[#0284C7] hover:underline shrink-0"
+                          >
+                            Buka ↗
+                          </a>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#0284C7] font-semibold">{p.role}</p>
+                      <p className="text-xs text-slate-600 leading-relaxed">{p.description}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(stu.portfolio_links?.github || stu.portfolio_links?.linkedin || stu.portfolio_links?.website) && (
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 text-xs">
+                  {stu.portfolio_links.github && (
+                    <a
+                      href={stu.portfolio_links.github}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800"
+                    >
+                      <Icon name="ExternalLink" className="w-3.5 h-3.5" />
+                      GitHub
+                    </a>
+                  )}
+                  {stu.portfolio_links.linkedin && (
+                    <a
+                      href={stu.portfolio_links.linkedin}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0284C7] text-white font-semibold hover:bg-sky-700"
+                    >
+                      <Icon name="ExternalLink" className="w-3.5 h-3.5" />
+                      LinkedIn
+                    </a>
+                  )}
+                  {stu.portfolio_links.website && (
+                    <a
+                      href={stu.portfolio_links.website}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-[#0F172A] border border-slate-200 font-semibold hover:bg-slate-200"
+                    >
+                      <Icon name="Globe" className="w-3.5 h-3.5" />
+                      Website
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {stu.id !== user.id && (
+                <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedStudentModal(null);
+                      onOpenDirectChat(stu.id);
+                    }}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0369A1] text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <Icon name="MessageCircle" className="w-4 h-4" />
+                    Kirim Pesan / Chat
+                  </button>
+                  {user.role === "student" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedStudentModal(null);
+                        openInviteModal(stu);
+                      }}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-[#1E3A8A] hover:bg-[#0F172A] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Icon name="UserPlus" className="w-4 h-4 text-[#38BDF8]" />
+                      Undang ke Tim
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          </div>
+          </M.div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Modal: Direct Invite Candidate to Team */}
       {inviteModalStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
           <form
             onSubmit={handleSendInvite}
-            className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4"
+            data-lenis-prevent
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1475,6 +1578,7 @@ window.UTU.MatchmakingPage = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
           <form
             onSubmit={handleSaveAchievement}
+            data-lenis-prevent
             className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
@@ -1726,6 +1830,154 @@ window.UTU.MatchmakingPage = ({
           </form>
         </div>
       )}
+
+      {/* Detail Tim Matchmaking Modal (Mobile & Quick Inspect) */}
+      {detailTeamModal && (() => {
+        const M = window.UTU.motion || { div: "div" };
+        const dTeam = detailTeamModal;
+        const dMatch = dTeam.viewer_match;
+        const dFull = dTeam.status === "full" || dTeam.current_members_count >= dTeam.max_members;
+        const dUrgency = getUrgencyStyle(dTeam.competition_countdown?.urgency || "safe");
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-sm">
+            <M.div
+              data-lenis-prevent
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto custom-scroll p-5 sm:p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] text-[11px] font-bold">
+                      {dTeam.competition_category}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
+                        dFull
+                          ? "bg-slate-200 text-slate-700"
+                          : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      }`}
+                    >
+                      {dFull ? "Kuota Penuh" : `Terbuka (${dTeam.current_members_count}/${dTeam.max_members})`}
+                    </span>
+                    {dMatch && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] text-[#38BDF8] text-[11px] font-extrabold">
+                        <Icon name="Sparkles" className="w-3 h-3" />
+                        {dMatch.match_score}% Cocok
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-bold text-[#0284C7] uppercase tracking-wider">
+                    Tim {dTeam.team_name} • {dTeam.competition_title}
+                  </p>
+                  <h3 className="text-base font-extrabold text-[#0F172A] leading-snug">{dTeam.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailTeamModal(null)}
+                  className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 shrink-0"
+                >
+                  <Icon name="X" className="w-5 h-5" />
+                </button>
+              </div>
+
+              <p className="text-xs text-slate-600 leading-relaxed">{dTeam.description}</p>
+
+              {dMatch && dMatch.reasons?.length > 0 && (
+                <div className="p-3 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-1">
+                  <p className="text-[11px] font-bold text-[#0369A1]">Alasan Kecocokan:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dMatch.reasons.map((r, i) => (
+                      <span key={i} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0369A1]">
+                        <Icon name="CheckCircle2" className="w-3 h-3 text-[#0284C7]" />
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Keahlian yang Dibutuhkan
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {dTeam.needed_skills.map((sk) => {
+                    const isHit = userSkillsLower.some(
+                      (us) => us.includes(sk.toLowerCase()) || sk.toLowerCase().includes(us)
+                    );
+                    return (
+                      <span
+                        key={sk}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                          isHit
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                            : "bg-white text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {isHit ? `✓ ${sk}` : sk}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(dTeam.target_faculties.length > 0 || dTeam.target_programs.length > 0) && (
+                <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
+                  <span className="font-bold text-[#0F172A]">Target Lintas Prodi/Fakultas: </span>
+                  {[...dTeam.target_programs, ...dTeam.target_faculties].join(", ")}
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <p className="text-[11px] font-bold text-slate-500">
+                  Anggota Saat Ini ({dTeam.distinct_programs.length} Program Studi):
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {dTeam.members.map((m) => (
+                    <div
+                      key={m.user_id}
+                      className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80"
+                    >
+                      <span
+                        className="w-5 h-5 rounded-md text-white text-[9px] font-bold flex items-center justify-center"
+                        style={{ backgroundColor: m.avatar_color }}
+                      >
+                        {getInitials(m.name)}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#0F172A]">{m.name}</span>
+                      <span className="text-[10px] text-[#0284C7] font-medium">({m.study_program})</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${dUrgency.badge}`}>
+                  <Icon name={dUrgency.icon} className="w-3 h-3" />
+                  Deadline: {dTeam.competition_countdown?.label}
+                </span>
+
+                {user.role === "student" && !dTeam.is_leader && !dTeam.is_member && !dTeam.viewer_application && (
+                  <button
+                    type="button"
+                    disabled={dFull}
+                    onClick={() => {
+                      setDetailTeamModal(null);
+                      onOpenApplyModal(dTeam);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#1E3A8A] hover:bg-[#0F172A] text-white text-xs font-bold shadow-sm disabled:opacity-40"
+                  >
+                    Ajukan Gabung Tim
+                  </button>
+                )}
+              </div>
+            </M.div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

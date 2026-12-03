@@ -22,9 +22,15 @@ window.UTU.CompetitionsPage = ({
   const [selectedComp, setSelectedComp] = React.useState(null);
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
+  const [showMobileFilters, setShowMobileFilters] = React.useState(false);
+  const activeFilterCount =
+    (category !== "Semua" ? 1 : 0) +
+    (level !== "Semua" ? 1 : 0) +
+    (regStatus !== "Semua" ? 1 : 0) +
+    (urgencyFilter !== "Semua" ? 1 : 0);
 
   const defaultDeadline = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-  const [form, setForm] = React.useState({
+  const defaultFormState = {
     title: "",
     organizer: "",
     category: "PKM",
@@ -34,7 +40,18 @@ window.UTU.CompetitionsPage = ({
     guide_url: "",
     proof_url: "",
     description: "",
-  });
+    main_theme: "",
+    sub_themes: "",
+    participant_rules: "",
+    registration_timeline: "",
+    location: "",
+    registration_fee: "Gratis",
+    available_categories: "",
+    event_mode: "Online",
+    proposal_template_url: "",
+    booklet_url: "",
+  };
+  const [form, setForm] = React.useState(defaultFormState);
 
   const filtered = competitions
     .filter((c) => {
@@ -61,16 +78,7 @@ window.UTU.CompetitionsPage = ({
       const res = await api.createCompetition(form);
       showToast(res.message, "success");
       setShowSubmitModal(false);
-      setForm({
-        title: "",
-        organizer: "",
-        category: "PKM",
-        level: "Nasional",
-        deadline: defaultDeadline,
-        prize: "",
-        guide_url: "",
-        description: "",
-      });
+      setForm(defaultFormState);
       await onRefreshAll();
     } catch (err) {
       showToast(err.message, "error");
@@ -89,7 +97,7 @@ window.UTU.CompetitionsPage = ({
               ? "Bookmark & Pelacak Tenggat Lomba"
               : "Direktori Agregator Lomba Mahasiswa"}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+          <p className="hidden sm:block text-xs sm:text-sm text-slate-500 mt-0.5">
             {bookmarkedOnlyMode
               ? "Pantau lomba tersimpan Anda berdasarkan urutan hitungan mundur hari paling mendesak."
               : "Temukan kompetisi tingkat regional, nasional, hingga internasional yang terverifikasi Admin Akademik & Kemahasiswaan UTU."}
@@ -106,8 +114,34 @@ window.UTU.CompetitionsPage = ({
         </button>
       </div>
 
-      {/* Interactive Deadline Filter & Legend Strip */}
-      <div className="glass-card rounded-2xl p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-3">
+      {/* Mobile Compact Search + Filter Toggle */}
+      <div className="sm:hidden glass-card rounded-2xl p-2.5 flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Icon name="Search" className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari lomba..."
+            className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowMobileFilters((v) => !v)}
+          className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors ${
+            showMobileFilters || activeFilterCount > 0
+              ? "bg-[#1E3A8A] text-white border-[#1E3A8A]"
+              : "bg-white text-slate-700 border-slate-200"
+          }`}
+        >
+          <Icon name="SlidersHorizontal" className="w-3.5 h-3.5" />
+          <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+        </button>
+      </div>
+
+      {/* Interactive Deadline Filter & Legend Strip (Collapsible on Mobile) */}
+      <div className={`${showMobileFilters ? "block" : "hidden sm:flex"} glass-card rounded-2xl p-3.5 space-y-2.5 sm:space-y-0 sm:flex-wrap sm:items-center sm:justify-between gap-3`}>
         <div className="flex items-center justify-between gap-2 sm:hidden">
           <span className="text-xs font-semibold text-slate-500">Indikator &amp; Filter Tenggat:</span>
           <p className="text-xs font-bold text-[#1E3A8A]">
@@ -169,9 +203,9 @@ window.UTU.CompetitionsPage = ({
         </p>
       </div>
 
-      {/* Smart Filter Bar */}
-      <div className="glass-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div className="lg:col-span-2 relative">
+      {/* Smart Filter Bar (Collapsible on Mobile) */}
+      <div className={`${showMobileFilters ? "grid" : "hidden sm:grid"} glass-card rounded-2xl p-3.5 sm:p-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3`}>
+        <div className="hidden sm:block lg:col-span-2 relative">
           <Icon name="Search" className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -262,16 +296,36 @@ window.UTU.CompetitionsPage = ({
             const uStyle = getUrgencyStyle(comp.urgency);
             const relatedTeamsCount = teams.filter((t) => t.competition_id === comp.id).length;
             const isUtuAwards = (comp.title || "").toLowerCase().includes("utu awards");
+            const M = window.UTU.motion || { div: "div" };
+            const catBannerMap = {
+              PKM: "from-emerald-700 to-teal-600",
+              GEMASTIK: "from-[#0F172A] to-[#0284C7]",
+              Hackathon: "from-slate-800 to-sky-700",
+              LIDM: "from-cyan-700 to-teal-600",
+              "KMI Expo": "from-amber-700 to-orange-600",
+              "Business Plan": "from-amber-600 to-yellow-600",
+              "Data Science": "from-sky-800 to-cyan-600",
+              "Karya Tulis Ilmiah": "from-teal-800 to-emerald-600",
+              "Desain UI/UX": "from-rose-700 to-amber-600",
+            };
+            const bannerGrad = isUtuAwards
+              ? "from-amber-500 via-yellow-500 to-amber-600"
+              : catBannerMap[comp.category] || "from-[#1E3A8A] via-blue-700 to-[#0284C7]";
 
             return (
-              <div
+              <M.div
                 key={comp.id}
+                whileHover={{ y: -4 }}
+                transition={{ duration: 0.2 }}
                 className={
                   isUtuAwards
-                    ? "rounded-3xl p-5 flex flex-col justify-between bg-gradient-to-br from-[#09090B] via-[#18181B] to-[#1C1917] text-amber-50 border-2 border-amber-400/75 shadow-xl shadow-amber-500/15 hover:border-amber-300 transition-all relative overflow-hidden"
-                    : "glass-card rounded-3xl p-5 flex flex-col justify-between hover:border-[#38BDF8] hover:shadow-md transition-all"
+                    ? "utu-shimmer rounded-3xl flex flex-col justify-between bg-gradient-to-br from-[#09090B] via-[#18181B] to-[#1C1917] text-amber-50 border-2 border-amber-400/75 shadow-xl shadow-amber-500/15 hover:border-amber-300 transition-colors relative overflow-hidden"
+                    : "glass-card rounded-3xl flex flex-col justify-between hover:border-[#38BDF8] hover:shadow-lg transition-colors overflow-hidden"
                 }
               >
+                {/* Category Gradient Top Banner */}
+                <div className={`h-2 w-full bg-gradient-to-r ${bannerGrad}`} />
+                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
                 <div>
                   {/* Top Badges + Bookmark */}
                   <div className="flex items-start justify-between gap-2 mb-3">
@@ -341,7 +395,7 @@ window.UTU.CompetitionsPage = ({
                     <span className="truncate">{comp.organizer}</span>
                   </p>
                   <p
-                    className={`text-xs mt-2.5 line-clamp-3 leading-relaxed ${
+                    className={`hidden sm:line-clamp-3 text-xs mt-2.5 leading-relaxed ${
                       isUtuAwards ? "text-stone-300" : "text-slate-600"
                     }`}
                   >
@@ -384,7 +438,7 @@ window.UTU.CompetitionsPage = ({
                           : "flex-1 py-2 px-3 rounded-xl border border-slate-200 hover:border-[#38BDF8] hover:bg-sky-50/50 text-[#0F172A] text-xs font-bold transition-colors"
                       }
                     >
-                      Detail ({relatedTeamsCount} Tim)
+                      Detail Lomba
                     </button>
                     {user.role === "student" && (
                       <button
@@ -401,16 +455,25 @@ window.UTU.CompetitionsPage = ({
                     )}
                   </div>
                 </div>
-              </div>
+                </div>
+              </M.div>
             );
           })}
         </div>
       )}
 
       {/* Detail Competition Modal */}
-      {selectedComp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 sm:p-7 shadow-2xl space-y-5">
+      {selectedComp && (() => {
+        const M = window.UTU.motion || { div: "div" };
+        return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-sm">
+          <M.div
+            data-lenis-prevent
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 sm:p-7 shadow-2xl space-y-5"
+          >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="flex flex-wrap gap-2 mb-2">
@@ -422,6 +485,9 @@ window.UTU.CompetitionsPage = ({
                       Tingkat {selectedComp.level}
                     </span>
                   )}
+                  <span className="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
+                    Sifat: {selectedComp.event_mode || "Online"}
+                  </span>
                   <span
                     className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border ${
                       getUrgencyStyle(selectedComp.urgency).badge
@@ -431,7 +497,9 @@ window.UTU.CompetitionsPage = ({
                   </span>
                 </div>
                 <h3 className="text-xl font-extrabold text-[#0F172A]">{selectedComp.title}</h3>
-                <p className="text-sm font-medium text-[#0284C7] mt-1">{selectedComp.organizer}</p>
+                <p className="text-sm font-medium text-[#0284C7] mt-1">
+                  Penyelenggara: {selectedComp.organizer}
+                </p>
               </div>
               <button
                 type="button"
@@ -442,6 +510,7 @@ window.UTU.CompetitionsPage = ({
               </button>
             </div>
 
+            {/* Ringkasan Metadata Utama Lomba */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/80 text-xs">
               <div>
                 <p className="text-slate-500 font-semibold">Batas Akhir Pendaftaran</p>
@@ -450,31 +519,124 @@ window.UTU.CompetitionsPage = ({
                 </p>
               </div>
               <div>
-                <p className="text-slate-500 font-semibold">Hadiah &amp; Manfaat</p>
+                <p className="text-slate-500 font-semibold">Biaya Pendaftaran</p>
+                <p className="text-sm font-bold text-emerald-700 mt-0.5">
+                  {selectedComp.registration_fee || "Gratis"}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500 font-semibold">Lokasi Pelaksanaan</p>
+                <p className="text-sm font-bold text-[#0F172A] mt-0.5">
+                  {selectedComp.location || "Daring / Mengikuti Panduan Penyelenggara"}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500 font-semibold">Reward &amp; Fasilitas</p>
                 <p className="text-sm font-bold text-[#0F172A] mt-0.5">{selectedComp.prize}</p>
               </div>
             </div>
 
+            {/* Deskripsi Lomba */}
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                Deskripsi Kompetisi
+                Deskripsi Lomba
               </h4>
               <p className="text-sm text-slate-700 leading-relaxed">{selectedComp.description}</p>
             </div>
 
-            {selectedComp.guide_url && (
-              <div className="flex items-center gap-2 text-xs">
-                <Icon name="ExternalLink" className="w-4 h-4 text-[#0284C7]" />
-                <a
-                  href={selectedComp.guide_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[#0284C7] font-semibold hover:underline break-all"
-                >
-                  {selectedComp.guide_url}
-                </a>
+            {/* Tema Utama, Sub Tema & Kategori Tersedia */}
+            {(selectedComp.main_theme || selectedComp.sub_themes || selectedComp.available_categories) && (
+              <div className="p-4 rounded-2xl bg-sky-50/60 border border-sky-200/80 space-y-2.5 text-xs">
+                {selectedComp.main_theme && (
+                  <div>
+                    <p className="font-bold text-[#1E3A8A] uppercase tracking-wider text-[11px]">Tema Utama</p>
+                    <p className="text-sm font-bold text-[#0F172A] mt-0.5">{selectedComp.main_theme}</p>
+                  </div>
+                )}
+                {selectedComp.sub_themes && (
+                  <div>
+                    <p className="font-bold text-slate-600 uppercase tracking-wider text-[11px]">Sub Tema</p>
+                    <p className="text-slate-700 mt-0.5 leading-relaxed">{selectedComp.sub_themes}</p>
+                  </div>
+                )}
+                {selectedComp.available_categories && (
+                  <div>
+                    <p className="font-bold text-slate-600 uppercase tracking-wider text-[11px]">
+                      Kategori / Divisi yang Tersedia
+                    </p>
+                    <p className="text-slate-700 mt-0.5 leading-relaxed">{selectedComp.available_categories}</p>
+                  </div>
+                )}
               </div>
             )}
+
+            {/* Ketentuan Peserta & Timeline */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-1">
+                <p className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <Icon name="Users" className="w-3.5 h-3.5 text-[#0284C7]" />
+                  Ketentuan Peserta
+                </p>
+                <p className="text-slate-600 leading-relaxed">
+                  {selectedComp.participant_rules ||
+                    "Mahasiswa aktif S1/D4 terdaftar di PDDikti sesuai ketentuan masing-masing penyelenggara."}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-1">
+                <p className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <Icon name="Calendar" className="w-3.5 h-3.5 text-[#0284C7]" />
+                  Timeline Pendaftaran &amp; Pelaksanaan
+                </p>
+                <p className="text-slate-600 leading-relaxed">
+                  {selectedComp.registration_timeline ||
+                    `Batas pendaftaran hingga ${formatDateID(selectedComp.deadline)}.`}
+                </p>
+              </div>
+            </div>
+
+            {/* Berkas & Tautan Resmi Perlombaan */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Berkas &amp; Tautan Resmi Lomba
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                {selectedComp.proposal_template_url && (
+                  <a
+                    href={selectedComp.proposal_template_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-sky-50 text-[#1E3A8A] border border-sky-200 text-xs font-bold transition-colors"
+                  >
+                    <Icon name="FileText" className="w-3.5 h-3.5 text-[#0284C7]" />
+                    Template Proposal Pengajuan
+                  </a>
+                )}
+                {selectedComp.booklet_url && (
+                  <a
+                    href={selectedComp.booklet_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold transition-colors"
+                  >
+                    <Icon name="BookOpen" className="w-3.5 h-3.5 text-amber-600" />
+                    Booklet / Juknis Lomba
+                  </a>
+                )}
+                {selectedComp.guide_url && (
+                  <a
+                    href={selectedComp.guide_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1E3A8A] hover:bg-[#0F172A] text-white text-xs font-bold transition-colors"
+                  >
+                    <Icon name="ExternalLink" className="w-3.5 h-3.5 text-[#38BDF8]" />
+                    Link Resmi Penyelenggara
+                  </a>
+                )}
+              </div>
+            </div>
 
             <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <button
@@ -501,15 +663,17 @@ window.UTU.CompetitionsPage = ({
                 </button>
               )}
             </div>
-          </div>
+          </M.div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Submit New Competition Modal */}
       {showSubmitModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
           <form
             onSubmit={handleSubmitCompetition}
+            data-lenis-prevent
             className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto custom-scroll p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
@@ -599,17 +763,17 @@ window.UTU.CompetitionsPage = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Hadiah / Benefit</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Reward &amp; Fasilitas</label>
                 <input
                   type="text"
                   value={form.prize}
                   onChange={(e) => setForm({ ...form, prize: e.target.value })}
-                  placeholder="cth: Total Hadiah Rp 15.000.000"
+                  placeholder="cth: Total Hadiah Rp 15.000.000 + Sertifikat"
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Link Buku Panduan / Web</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Link Resmi / Web Lomba</label>
                 <input
                   type="url"
                   value={form.guide_url}
@@ -618,6 +782,121 @@ window.UTU.CompetitionsPage = ({
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Sifat Kegiatan</label>
+                <select
+                  value={form.event_mode}
+                  onChange={(e) => setForm({ ...form, event_mode: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm"
+                >
+                  {["Online", "Offline", "Hybrid"].map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Biaya Pendaftaran</label>
+                <input
+                  type="text"
+                  value={form.registration_fee}
+                  onChange={(e) => setForm({ ...form, registration_fee: e.target.value })}
+                  placeholder="cth: Gratis / Rp 50.000"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Lokasi</label>
+                <input
+                  type="text"
+                  value={form.location}
+                  onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  placeholder="cth: Daring / Jakarta"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Tema Utama</label>
+                <input
+                  type="text"
+                  value={form.main_theme}
+                  onChange={(e) => setForm({ ...form, main_theme: e.target.value })}
+                  placeholder="Tema utama perlombaan"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Sub Tema / Topik</label>
+                <input
+                  type="text"
+                  value={form.sub_themes}
+                  onChange={(e) => setForm({ ...form, sub_themes: e.target.value })}
+                  placeholder="cth: Smart City, Green Tech, Agrotech"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori / Divisi Tersedia</label>
+                <input
+                  type="text"
+                  value={form.available_categories}
+                  onChange={(e) => setForm({ ...form, available_categories: e.target.value })}
+                  placeholder="cth: UI/UX, KTI, Business Plan"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ketentuan Peserta</label>
+                <input
+                  type="text"
+                  value={form.participant_rules}
+                  onChange={(e) => setForm({ ...form, participant_rules: e.target.value })}
+                  placeholder="cth: Mahasiswa aktif S1, 2–3 orang/tim"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Timeline Pendaftaran &amp; Pelaksanaan</label>
+                <input
+                  type="text"
+                  value={form.registration_timeline}
+                  onChange={(e) => setForm({ ...form, registration_timeline: e.target.value })}
+                  placeholder="cth: Daftar 1-15 Des • Final 20 Des 2026"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Link / Berkas Template Proposal</label>
+                <input
+                  type="text"
+                  value={form.proposal_template_url}
+                  onChange={(e) => setForm({ ...form, proposal_template_url: e.target.value })}
+                  placeholder="/templates/template_proposal_pkm_utu.docx atau URL"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Link / Berkas Booklet Perlombaan</label>
+              <input
+                type="text"
+                value={form.booklet_url}
+                onChange={(e) => setForm({ ...form, booklet_url: e.target.value })}
+                placeholder="https://... (PDF Booklet / Juknis)"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+              />
             </div>
 
             <div className="space-y-2.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">

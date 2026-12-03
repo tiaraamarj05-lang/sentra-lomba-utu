@@ -59,6 +59,23 @@ window.UTU.Layout = ({
   const { Icon, VerifiedBadge, getInitials } = window.UTU;
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = React.useState(false);
+  const [showScrollTop, setShowScrollTop] = React.useState(false);
+
+  React.useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop((window.scrollY || document.documentElement.scrollTop || 0) > 360);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const handleScrollTop = () => {
+    if (window.UTU.lenis) {
+      window.UTU.lenis.scrollTo(0, { duration: 0.85 });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   const isAdmin = user && user.role === "admin";
 
@@ -156,13 +173,16 @@ window.UTU.Layout = ({
   const handleNav = (id) => {
     setActivePage(id);
     setMobileMenuOpen(false);
+    if (window.UTU.lenis) {
+      window.UTU.lenis.scrollTo(0, { immediate: true });
+    }
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col pt-16 lg:pt-20">
+    <div className="min-h-screen app-ambient-bg flex flex-col pt-16 lg:pt-20">
       {/* Top Navigation Bar (Fixed at top across all devices) */}
       <header className="fixed top-0 inset-x-0 z-40 bg-[#0F172A] text-white border-b border-slate-800 shadow-xl">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 lg:h-20 flex items-center justify-between gap-2 sm:gap-4">
@@ -328,16 +348,28 @@ window.UTU.Layout = ({
         </div>
 
         {/* Mobile & iPad Navigation Drawer (<1024px) */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden bg-slate-900 border-t border-slate-800 px-4 py-3 space-y-1 max-h-[75vh] overflow-y-auto animate-fade-in">
-            {navItems.map((item) => {
+        {mobileMenuOpen && (() => {
+          const M = window.UTU.motion || { div: "div", button: "button" };
+          return (
+          <M.div
+            data-lenis-prevent
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="lg:hidden bg-slate-900 border-t border-slate-800 px-4 py-3 space-y-1 max-h-[75vh] overflow-y-auto"
+          >
+            {navItems.map((item, idx) => {
               const active = activePage === item.id;
               return (
-                <button
+                <M.button
                   key={item.id}
                   type="button"
                   onClick={() => handleNav(item.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                  initial={{ opacity: 0, x: -10, y: -6 }}
+                  animate={{ opacity: 1, x: 0, y: 0 }}
+                  transition={{ duration: 0.22, delay: idx * 0.045, ease: "easeOut" }}
+                  whileTap={{ scale: 0.98 }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                     active
                       ? "bg-sky-600 text-white font-bold"
                       : "text-slate-300 hover:bg-slate-800"
@@ -352,11 +384,16 @@ window.UTU.Layout = ({
                       {item.badge}
                     </span>
                   )}
-                </button>
+                </M.button>
               );
             })}
 
-            <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2">
+            <M.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, delay: navItems.length * 0.045, ease: "easeOut" }}
+              className="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2"
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -368,15 +405,37 @@ window.UTU.Layout = ({
                 <Icon name="LogOut" className="w-3.5 h-3.5" />
                 Keluar / Logout
               </button>
-            </div>
-          </div>
-        )}
+            </M.div>
+          </M.div>
+          );
+        })()}
+        {/* Thin Scroll Progress Bar */}
+        <div className="h-[2.5px] w-full bg-slate-800/80 overflow-hidden">
+          <div
+            id="utu-scroll-progress"
+            className="h-full w-full bg-gradient-to-r from-sky-400 via-indigo-400 to-amber-400 origin-left"
+            style={{ transform: "scaleX(0)" }}
+          />
+        </div>
       </header>
 
       {/* Main Content Body */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-3.5 sm:p-6 lg:p-8 pb-24 lg:pb-8">
         {children}
       </main>
+
+      {/* Smooth Back-to-Top Floating Button */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={handleScrollTop}
+          aria-label="Kembali ke atas"
+          className="fixed bottom-20 lg:bottom-6 right-4 z-30 p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl bg-[#0F172A]/90 hover:bg-[#1E3A8A] text-white border border-sky-400/30 shadow-xl backdrop-blur-md flex items-center gap-1.5 text-xs font-bold transition-all hover:-translate-y-0.5 no-print"
+        >
+          <Icon name="ArrowUp" className="w-4 h-4 text-[#38BDF8]" />
+          <span className="hidden sm:inline">Ke Atas</span>
+        </button>
+      )}
 
       {/* Mobile & iPad Bottom Tab Bar (<1024px) */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0F172A]/95 backdrop-blur-md border-t border-slate-800 px-1 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] no-print">

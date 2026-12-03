@@ -27,7 +27,8 @@
   <style>
     html, body {
       font-family: 'Plus Jakarta Sans', Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background-color: #F8FAFC;
+      font-variant-numeric: tabular-nums;
+      background-color: #F4F6FA;
       color: #0F172A;
       caret-color: transparent;
       overflow-x: clip;
@@ -58,26 +59,90 @@
       -webkit-user-select: text !important;
     }
     .glass-card {
-      background: rgba(255, 255, 255, 0.88);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(226, 232, 240, 0.9);
-      box-shadow: 0 8px 30px -12px rgba(15, 23, 42, 0.08);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(203, 213, 225, 0.78);
+      box-shadow: 0 6px 24px -12px rgba(15, 23, 42, 0.08);
+      transition: border-color 0.2s ease, box-shadow 0.22s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: #0284C7 !important;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+    .app-ambient-bg {
+      background-color: #F4F6FA;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    @keyframes utu-shimmer {
+      0% { transform: translateX(-120%) skewX(-18deg); }
+      100% { transform: translateX(220%) skewX(-18deg); }
+    }
+    .utu-shimmer {
+      position: relative;
+      overflow: hidden;
+    }
+    .utu-shimmer::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+      transform: translateX(-120%) skewX(-18deg);
+      animation: utu-shimmer 4.8s ease-in-out infinite;
+      pointer-events: none;
     }
     .glass-hero {
-      background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 58%, #0284C7 100%);
+      background: #090E1A;
+      border: 1px solid rgba(51, 65, 85, 0.85);
       position: relative;
       overflow: hidden;
     }
     .glass-hero::after {
       content: '';
       position: absolute;
-      top: -40%;
-      right: -10%;
-      width: 360px;
-      height: 360px;
-      background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0) 70%);
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+      background-size: 32px 32px;
+      mask-image: radial-gradient(ellipse at 80% 20%, black 15%, transparent 75%);
+      -webkit-mask-image: radial-gradient(ellipse at 80% 20%, black 15%, transparent 75%);
       pointer-events: none;
+    }
+    /* Tactile Button Micro-Interactions (Project-Wide) */
+    button:not(:disabled) {
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+    }
+    button:not(:disabled):active {
+      transform: scale(0.97);
+    }
+    button[type="submit"]:not(:disabled):hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px -8px rgba(30, 58, 138, 0.42);
+    }
+    .btn-glow-sky:hover {
+      box-shadow: 0 10px 26px -6px rgba(56, 189, 248, 0.45);
+    }
+    @keyframes utu-marquee {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .utu-marquee-track {
+      display: flex;
+      width: max-content;
+      animation: utu-marquee 34s linear infinite;
+    }
+    .utu-marquee-wrap:hover .utu-marquee-track {
+      animation-play-state: paused;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .utu-marquee-track {
+        animation: none;
+      }
     }
     .custom-scroll::-webkit-scrollbar {
       width: 6px;
@@ -94,6 +159,15 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
+    html.lenis, html.lenis body {
+      height: auto;
+    }
+    .lenis.lenis-smooth {
+      scroll-behavior: auto !important;
+    }
+    .lenis.lenis-smooth [data-lenis-prevent] {
+      overscroll-behavior: contain;
+    }
     @media print {
       header, footer, .no-print {
         display: none !important;
@@ -108,11 +182,15 @@
       }
     }
   </style>
-  <!-- Local Offline Vendor Assets (React 18, ReactDOM 18, Babel Standalone, Lucide Icons) -->
+  <!-- Local Offline Vendor Assets (React 18, ReactDOM 18, Babel Standalone, Lucide Icons, GSAP, Lenis, Motion) -->
   <script src="/vendor/react.production.min.js"></script>
   <script src="/vendor/react-dom.production.min.js"></script>
   <script src="/vendor/babel.min.js"></script>
   <script src="/vendor/lucide.min.js"></script>
+  <script src="/vendor/gsap.min.js"></script>
+  <script src="/vendor/ScrollTrigger.min.js"></script>
+  <script src="/vendor/lenis.min.js"></script>
+  <script src="/vendor/motion.min.js"></script>
 </head>
 <body class="bg-[#F8FAFC] text-[#0F172A] antialiased selection:bg-[#38BDF8]/30 selection:text-[#0F172A]">
   <div id="root"></div>

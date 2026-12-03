@@ -337,3 +337,10 @@ window.UTU.readAndCompressFile = (file, maxSizeMB = 2) => {
     reader.readAsDataURL(file);
   });
 };
+
+// Safe Motion (Framer Motion UMD) helper with plain element fallback
+window.UTU.motion = (window.Motion && window.Motion.motion) || {
+  div: "div",
+  button: "button",
+  span: "span",
+};

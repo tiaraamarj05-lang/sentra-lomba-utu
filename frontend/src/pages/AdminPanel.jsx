@@ -536,6 +536,25 @@ window.UTU.AdminPanelPage = ({
 
           {/* Search & Table */}
           <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+            {/* Official UTU Hallmark Print Header */}
+            <div className="hidden print:flex items-center justify-between pb-4 border-b-2 border-slate-800">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/assets/Logo_Universitas_Teuku_Umar.png"
+                  alt="Logo UTU"
+                  className="w-12 h-12 object-contain"
+                />
+                <div>
+                  <p className="text-sm font-black uppercase tracking-wider">
+                    Universitas Teuku Umar — Akademik &amp; Kemahasiswaan
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Laporan Resmi Rekapitulasi Prestasi &amp; SIMKATMAWA Mahasiswa
+                  </p>
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-extrabold text-[#0F172A]">
@@ -1069,7 +1088,7 @@ window.UTU.AdminPanelPage = ({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 bg-slate-50 flex flex-col items-center justify-center min-h-[300px]">
+            <div data-lenis-prevent className="flex-1 overflow-y-auto p-6 bg-slate-50 flex flex-col items-center justify-center min-h-[300px]">
               {previewFile.url.startsWith("data:image/") ||
               /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(previewFile.url) ? (
                 <img

@@ -255,7 +255,7 @@ window.UTU.ChatHubPage = ({
           </div>
 
           {/* List Items */}
-          <div className="flex-1 overflow-y-auto custom-scroll p-2.5 space-y-1.5">
+          <div data-lenis-prevent className="flex-1 overflow-y-auto custom-scroll p-2.5 space-y-1.5">
             {tab === "team" ? (
               filteredTeams.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500">
@@ -435,6 +435,7 @@ window.UTU.ChatHubPage = ({
               {/* Messages Feed */}
               <div
                 ref={messagesContainerRef}
+                data-lenis-prevent
                 className="flex-1 overflow-y-auto custom-scroll p-4 space-y-3"
               >
                 {currentMessages.length === 0 ? (

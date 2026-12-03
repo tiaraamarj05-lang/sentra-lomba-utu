@@ -58,8 +58,8 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
     e.preventDefault();
     setRegError("");
     const nimClean = regForm.nim.trim();
-    if (!/^\d{10}$/.test(nimClean)) {
-      const msg = "Format NIM standar UTU tidak valid. Harus tepat 10 digit angka (contoh: 2305902010).";
+    if (!/^\d{13}$/.test(nimClean)) {
+      const msg = "Format NIM standar UTU tidak valid. Harus tepat 13 digit angka (contoh: 2405903040042).";
       setRegError(msg);
       showToast(msg, "error");
       return;
@@ -102,7 +102,7 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen app-ambient-bg flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Back to Landing Page button */}
       {onClose && (
         <div className="max-w-6xl w-full mx-auto mb-4 relative z-20">
@@ -116,18 +116,13 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
           </button>
         </div>
       )}
-      {/* Subtle decorative orbs */}
-      <div className="absolute -top-24 -left-24 w-96 h-96 bg-[#38BDF8]/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-[#1E3A8A]/15 rounded-full blur-3xl pointer-events-none" />
 
       <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
         {/* Left Hero Brand Panel */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] animate-pulse" />
-            <span className="text-xs font-semibold text-[#1E3A8A] tracking-wide uppercase">
-              Universitas Teuku Umar • Meulaboh
-            </span>
+          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-amber-700">
+            <span className="w-5 h-px bg-amber-500" />
+            <span>Universitas Teuku Umar • Meulaboh</span>
           </div>
 
           <div className="space-y-3">
@@ -150,23 +145,23 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="glass-card rounded-2xl p-4">
-              <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#0284C7] flex items-center justify-center mb-2.5">
-                <Icon name="Sparkles" className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-sm text-[#0F172A]">Matchmaking Lintas Prodi</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Skor kecocokan otomatis antara keahlian mahasiswa dan kebutuhan tim multidisiplin.
+          <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div className="pl-3.5 border-l-2 border-amber-500">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">01 / Direktori Terkurasi</p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Info lomba lengkap dengan tema, ketentuan, booklet resmi, dan pelacak tenggat waktu.
               </p>
             </div>
-            <div className="glass-card rounded-2xl p-4">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center mb-2.5">
-                <Icon name="ShieldCheck" className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-sm text-[#0F172A]">Kurasi Admin &amp; SIMKATMAWA</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Verifikasi lomba resmi dan ekspor rekap partisipasi tim siap lapor ke format Excel/CSV.
+            <div className="pl-3.5 border-l-2 border-[#0284C7]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7]">02 / Matchmaking Lintas Prodi</p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Pencocokan skor keahlian otomatis untuk membentuk tim kolaborasi antar fakultas UTU.
+              </p>
+            </div>
+            <div className="pl-3.5 border-l-2 border-emerald-600">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">03 / Pelaporan SIMKATMAWA</p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Validasi 3 bukti wajib dan ekspor rekap prestasi mahasiswa siap lapor ke format Excel/CSV.
               </p>
             </div>
           </div>
@@ -212,7 +207,7 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
                 <input
                   type="text"
                   required
-                  placeholder="contoh: farhan.ti@utu.ac.id atau 2205903040"
+                  placeholder="contoh: farhan.ti@utu.ac.id atau 2205903040001"
                   value={loginForm.identifier}
                   onChange={(e) => setLoginForm({ ...loginForm, identifier: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
@@ -257,7 +252,7 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
           )}
 
           {mode === "register" && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-3.5 max-h-[540px] overflow-y-auto custom-scroll pr-1">
+            <form onSubmit={handleRegisterSubmit} data-lenis-prevent className="space-y-3.5 max-h-[540px] overflow-y-auto custom-scroll pr-1">
               <div>
                 <h2 className="text-lg font-bold text-[#0F172A]">Registrasi Mahasiswa Aktif UTU</h2>
                 <p className="text-xs text-slate-500">Lengkapi profil akademik agar langsung terhubung ke fitur matchmaking.</p>
@@ -284,22 +279,22 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    NIM Standar UTU (10 Digit) *
+                    NIM Standar UTU (13 Digit) *
                   </label>
                   <input
                     type="text"
                     inputMode="numeric"
-                    maxLength={10}
+                    maxLength={13}
                     required
                     value={regForm.nim}
                     onChange={(e) => {
                       setRegError("");
                       setRegForm({ ...regForm, nim: e.target.value.replace(/\D/g, "") });
                     }}
-                    placeholder="cth: 2305902010"
+                    placeholder="cth: 2405903040042"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
-                  <p className="text-[10px] text-slate-500 mt-1">Tepat 10 digit angka sesuai KTM UTU.</p>
+                  <p className="text-[10px] text-slate-500 mt-1">Tepat 13 digit angka sesuai KTM UTU.</p>
                 </div>
               </div>
 

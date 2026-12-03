@@ -98,11 +98,128 @@ function App() {
     boot();
   }, [refreshData]);
 
+  // Initialize Lenis smooth scrolling synced with GSAP + ScrollTrigger
   React.useEffect(() => {
+    if (window.gsap && window.ScrollTrigger) {
+      window.gsap.registerPlugin(window.ScrollTrigger);
+    }
+    if (!window.Lenis) return undefined;
+
+    const lenis = new window.Lenis({
+      duration: 1.05,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      touchMultiplier: 1.4,
+    });
+    window.UTU.lenis = lenis;
+
+    if (window.ScrollTrigger) {
+      lenis.on("scroll", (e) => {
+        window.ScrollTrigger.update();
+        const bar = document.getElementById("utu-scroll-progress");
+        if (bar) {
+          const p = typeof e.progress === "number" ? Math.min(1, Math.max(0, e.progress)) : 0;
+          bar.style.transform = `scaleX(${p})`;
+        }
+      });
+    } else {
+      lenis.on("scroll", (e) => {
+        const bar = document.getElementById("utu-scroll-progress");
+        if (bar) {
+          const p = typeof e.progress === "number" ? Math.min(1, Math.max(0, e.progress)) : 0;
+          bar.style.transform = `scaleX(${p})`;
+        }
+      });
+    }
+
+    let rafId = null;
+    const onTick = (time) => {
+      lenis.raf(time * 1000);
+    };
+    if (window.gsap && window.gsap.ticker) {
+      window.gsap.ticker.add(onTick);
+      window.gsap.ticker.lagSmoothing(0);
+    } else {
+      const raf = (time) => {
+        lenis.raf(time);
+        rafId = requestAnimationFrame(raf);
+      };
+      rafId = requestAnimationFrame(raf);
+    }
+
+    return () => {
+      if (window.gsap && window.gsap.ticker) {
+        window.gsap.ticker.remove(onTick);
+      }
+      if (rafId) cancelAnimationFrame(rafId);
+      lenis.destroy();
+      window.UTU.lenis = null;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (window.UTU.lenis) {
+      window.UTU.lenis.scrollTo(0, { immediate: true });
+    }
+    const bar = document.getElementById("utu-scroll-progress");
+    if (bar) bar.style.transform = "scaleX(0)";
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-  }, [activePage, authModalMode, user && user.id]);
+
+    if (!window.gsap) return undefined;
+    const prefersReduced =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return undefined;
+
+    const timer = setTimeout(() => {
+      try {
+        if (window.ScrollTrigger) {
+          window.ScrollTrigger.getAll().forEach((st) => st.kill());
+        }
+        const heroes = document.querySelectorAll(".glass-hero");
+        if (heroes.length) {
+          window.gsap.fromTo(
+            heroes,
+            { opacity: 0, y: 16 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.5,
+              ease: "power3.out",
+              clearProps: "transform",
+              overwrite: true,
+            }
+          );
+        }
+        const cards = document.querySelectorAll(".glass-card");
+        if (cards.length && window.ScrollTrigger) {
+          window.ScrollTrigger.batch(cards, {
+            start: "top 94%",
+            once: true,
+            onEnter: (batch) => {
+              window.gsap.fromTo(
+                batch,
+                { opacity: 0, y: 18 },
+                {
+                  opacity: 1,
+                  y: 0,
+                  duration: 0.42,
+                  stagger: 0.045,
+                  ease: "power2.out",
+                  clearProps: "transform",
+                  overwrite: true,
+                }
+              );
+            },
+          });
+          window.ScrollTrigger.refresh();
+        }
+      } catch (e) {}
+    }, 50);
+
+    return () => clearTimeout(timer);
+  }, [activePage, authModalMode, user && user.id, booting]);
 
   const handleAuthSuccess = async (loggedUser) => {
     setUser(loggedUser);

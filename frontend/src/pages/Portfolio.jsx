@@ -113,7 +113,7 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Identity Card */}
-        <div className="lg:col-span-4 space-y-5">
+        <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-24 lg:self-start">
           <div className="glass-card rounded-3xl p-6 text-center space-y-4">
             <div
               className="w-20 h-20 rounded-3xl text-white text-2xl font-extrabold flex items-center justify-center mx-auto shadow-md"
@@ -133,13 +133,13 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
 
               {/* Lencana Kontributor Info Lomba & Riwayat Keaktifan */}
               {user.is_competition_contributor && (
-                <div className="mt-2.5 space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-300 text-amber-800 text-xs font-bold shadow-sm">
+                <div className="mt-3 space-y-2 flex flex-col items-center">
+                  <div className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold shadow-sm">
                     <Icon name="Award" className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>Kontributor Info Lomba ({user.approved_submissions_count || 1} Lomba Disetujui)</span>
+                    <span>Kontributor Lomba • {user.approved_submissions_count || 1} Disetujui</span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
-                    Riwayat Keaktifan: Aktif membagikan {user.approved_submissions_count || 1} informasi kompetisi resmi yang telah terverifikasi Akademik &amp; Kemahasiswaan UTU.
+                  <p className="text-[11px] text-slate-500 leading-relaxed max-w-xs mx-auto">
+                    Aktif membagikan {user.approved_submissions_count || 1} info kompetisi terverifikasi Akademik &amp; Kemahasiswaan UTU.
                   </p>
                 </div>
               )}
@@ -247,8 +247,9 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
                   type="text"
                   required
                   inputMode="numeric"
-                  pattern="[0-9]{10,15}"
-                  title="NIM harus terdiri dari 10–15 digit angka"
+                  maxLength={13}
+                  pattern="[0-9]{13}"
+                  title="NIM harus terdiri dari tepat 13 digit angka"
                   value={form.nim}
                   onChange={(e) => setForm({ ...form, nim: e.target.value.replace(/\D/g, "") })}
                   placeholder="Contoh: 2405903040042"
