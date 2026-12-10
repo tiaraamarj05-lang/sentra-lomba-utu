@@ -197,9 +197,9 @@ def main():
     assert sub_comp["competition"]["booklet_url"] == "/templates/panduan_administrasi_simkatmawa_utu.pdf"
     new_comp_id = sub_comp["competition"]["id"]
 
-    # 7. Admin 1-click demo MUST be blocked; Admin login requires official credentials
-    st, blocked_admin_demo = call_handler("/api/auth/login", "POST", {"demo_user_id": admins[0]["id"]})
-    assert st == 403
+    # 7. Admin 1-click demo login + official credentials login
+    st, admin_demo_login = call_handler("/api/auth/login", "POST", {"demo_user_id": admins[0]["id"]})
+    assert st == 200 and admin_demo_login["user"]["role"] == "admin"
     st, admin_login = call_handler(
         "/api/auth/login",
         "POST",
@@ -207,7 +207,7 @@ def main():
     )
     assert st == 200
     assert admin_login["user"]["role"] == "admin"
-    assert admin_login["user"]["name"] == "Admin Akademik & Kemahasiswaan UTU"
+    assert admin_login["user"]["name"] == "Admin Tim Prestasi dan Kemahasiswaan"
     admin_token = admin_login["token"]
     st, ver = call_handler(
         f"/api/competitions/{new_comp_id}/verify",
@@ -244,6 +244,20 @@ def main():
     )
     assert st == 201
     new_tpl_id = add_tpl["template"]["id"]
+
+    st, edit_tpl = call_handler(
+        f"/api/templates/{new_tpl_id}",
+        "PUT",
+        {
+            "title": "Template Formulir Biodata Tim UTU 2026 (Revisi)",
+            "file_format": "PDF",
+            "description": "Formulir biodata anggota tim resmi versi terbaru.",
+        },
+        token=admin_token,
+    )
+    assert st == 200
+    assert edit_tpl["template"]["title"] == "Template Formulir Biodata Tim UTU 2026 (Revisi)"
+    assert edit_tpl["template"]["file_format"] == "PDF"
 
     st, del_tpl = call_handler(f"/api/templates/{new_tpl_id}", "DELETE", token=admin_token)
     assert st == 200 and del_tpl["ok"] is True
@@ -479,6 +493,57 @@ def main():
     assert "Juara 1 & Best Prototype Expo P2MW Aceh 2026" in filtered_csv
     assert "KKP Blue Economy Hackathon" not in filtered_csv
 
+    # Excel (.xls) formatted export check
+    st, excel_html = call_handler(f"/api/admin/export-simkatmawa?token={admin_token}&format=excel")
+    assert st == 200
+    assert "REKAPITULASI PRESTASI MAHASISWA" in excel_html
+    assert "<table>" in excel_html and "Juara 1 Nasional Divisi UX GEMASTIK XIX" in excel_html
+
+    # Admin Monitoring: Create temp team -> Edit via PUT /api/admin/teams/<id> -> Delete via DELETE /api/admin/teams/<id>
+    st, temp_team_res = call_handler(
+        "/api/teams",
+        "POST",
+        {
+            "competition_id": new_comp_id,
+            "team_name": "Tim Uji Admin Edit",
+            "title": "Uji Edit dan Hapus Admin",
+            "description": "Tim sementara untuk pengujian edit dan hapus admin.",
+            "needed_roles": ["Backend"],
+            "max_members": 3,
+        },
+        token=student_token,
+    )
+    assert st == 201
+    temp_team_id = temp_team_res["team"]["id"]
+
+    st, edit_team_res = call_handler(
+        f"/api/admin/teams/{temp_team_id}",
+        "PUT",
+        {
+            "team_name": "Tim Uji Admin Diedit",
+            "max_members": 4,
+            "advisor_name": "Dr. Admin Uji, M.T.",
+            "mentor_nidn": "0011223344",
+            "is_finalized": True,
+        },
+        token=admin_token,
+    )
+    assert st == 200
+    assert edit_team_res["team"]["team_name"] == "Tim Uji Admin Diedit"
+    assert edit_team_res["team"]["max_members"] == 4
+    assert edit_team_res["team"]["is_finalized"] == 1
+
+    st, del_team_res = call_handler(f"/api/admin/teams/{temp_team_id}", "DELETE", token=admin_token)
+    assert st == 200 and del_team_res["ok"] is True
+
+    st, missing_team_res = call_handler(
+        f"/api/admin/teams/{temp_team_id}",
+        "PUT",
+        {"team_name": "Harusnya 404"},
+        token=admin_token,
+    )
+    assert st == 404
+
     # 13. LinkedIn-style Student Connections (Mutualan) & Network Search test
     st, conn_list = call_handler("/api/connections", token=student_token)
     assert st == 200 and conn_list["stats"]["connected_count"] >= 2
@@ -530,6 +595,80 @@ def main():
     # Verify teams & competitions remain intact after student deletion
     st, teams_intact = call_handler("/api/teams", token=student_token)
     assert st == 200 and any(t["id"] == farhan_team["id"] for t in teams_intact["teams"])
+
+    # 13.8 Extended National/Regional/General Competitions & SKPI Non-Lomba checks
+    st, all_comps_res = call_handler("/api/competitions", token=student_token)
+    assert st == 200
+    comp_titles = {c["title"] for c in all_comps_res["competitions"]}
+    for required_title in [
+        "Pekan Ilmiah Mahasiswa Nasional (PIMNAS)",
+        "PKM Kewirausahaan (PKM-K)",
+        "PKM Riset Eksakta (PKM-RE)",
+        "PKM Riset Sosial Humaniora (PKM-RSH)",
+        "PKM Pengabdian Masyarakat (PKM-PM)",
+        "PKM Penerapan Ilmu Pengetahuan dan Teknologi (PKM-PI)",
+        "PKM Karsa Cipta (PKM-KC)",
+        "PKM Karya Inovatif (PKM-KI)",
+        "PKM Video Gagasan Konstruktif (PKM-VGK)",
+        "PKM Gagasan Futuristik Tertulis (PKM-GFT)",
+        "PKM Artikel Ilmiah (PKM-AI)",
+        "Pemilihan Mahasiswa Berprestasi (PILMAPRES) RISTEKDIKTI",
+        "Kompetisi Debat Mahasiswa Indonesia (KDMI)",
+        "National University Debating Championship (NUDC)",
+        "Olimpiade Nasional Matematika dan Ilmu Pengetahuan Alam (KN-MIPA)",
+        "Kontes Robot Indonesia (KRI) — Tingkat Wilayah & Nasional",
+        "Kompetisi Bangunan Gedung Indonesia (KBGI)",
+        "Kompetisi Jembatan Indonesia (KJI)",
+        "Kontes Mobil Hemat Energi (KMHE)",
+        "Kontes Kapal Cepat Tak Berawak Nasional (KKCTBN)",
+        "Kompetisi Mahasiswa Nasional Bidang Ilmu Bisnis, Manajemen, dan Keuangan (KMBK)",
+        "Program Pembinaan Mahasiswa Wirausaha (P2MW) Tingkat Nasional",
+        "Program Inovasi Wirausaha Digital Mahasiswa (IWDM)",
+        "Talenta Inovasi Indonesia",
+        "Pekan Seni Mahasiswa Nasional (PEKSIMINAS) & Daerah (PEKSIMIDA)",
+        "Pekan Olahraga Mahasiswa Nasional (POMNAS) & Daerah (POMDA)",
+        "Paduan Suara Mahasiswa Nasional",
+        "Musabaqah Tilawatil Qur’an Mahasiswa Tingkat Nasional (MTQMN)",
+        "ABDIDAYA ORMAWA",
+        "Program Penguatan Kapasitas Organisasi Kemahasiswaan (PPK ORMAWA)",
+        "Lomba Karya Tulis Ilmiah (LKTI) & Inovasi (Umum / Kampus / Eksternal)",
+        "Kompetisi Kewirausahaan & Business Plan (Umum / Eksternal)",
+        "Lomba Poster Ilmiah & Kampanye Kreatif (Tingkat Kampus hingga Internasional)",
+        "Lomba Berhitung Cepat & Matematika Terapan",
+        "Kompetisi Mandiri (Perguruan Tinggi & Lembaga Eksternal Lainnya)",
+    ]:
+        assert required_title in comp_titles, f"Missing competition: {required_title}"
+
+    # SKPI Non-Lomba workflow
+    st, skpi_list = call_handler("/api/skpi-activities", token=student_token)
+    assert st == 200 and skpi_list["summary"]["total_points"] >= 35
+    st, skpi_new = call_handler(
+        "/api/skpi-activities",
+        "POST",
+        {
+            "title": "Ketua Panitia Kuliah Umum Agro-Marine UTU",
+            "category": "Kepanitiaan & Event",
+            "role_position": "Ketua Panitia",
+            "level": "Universitas",
+            "organizer": "Universitas Teuku Umar",
+            "activity_date": "2026-12-01",
+            "description": "Mengelola kegiatan kuliah umum lintas fakultas.",
+        },
+        token=student_token,
+    )
+    assert st == 201 and skpi_new["activity"]["status"] == "pending"
+    skpi_id = skpi_new["activity"]["id"]
+
+    st, skpi_val = call_handler(
+        f"/api/skpi-activities/{skpi_id}/verify",
+        "PATCH",
+        {"status": "verified", "admin_notes": "SK Panitia valid.", "skpi_points": 20},
+        token=admin_token,
+    )
+    assert st == 200 and skpi_val["activity"]["status"] == "verified" and skpi_val["activity"]["skpi_points"] == 20
+
+    st, skpi_del = call_handler(f"/api/skpi-activities/{skpi_id}", "DELETE", token=admin_token)
+    assert st == 200 and skpi_del["ok"] is True
 
     # 14. Reset demo DB restricted to Admin Biro only
     st, unauth_reset = call_handler("/api/demo/reset", "POST")

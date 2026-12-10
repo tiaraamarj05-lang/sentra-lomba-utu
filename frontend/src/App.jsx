@@ -11,6 +11,7 @@ function App() {
     DashboardPage,
     CompetitionsPage,
     Templates,
+    SkpiNonLombaPage,
     NetworkPage,
     MatchmakingPage,
     ChatHubPage,
@@ -344,6 +345,7 @@ function App() {
             onOpenLogin={() => setAuthModalMode("login")}
             onOpenRegister={() => setAuthModalMode("register")}
             defaultStudent={demoAccounts.find((a) => a.role === "student")}
+            defaultAdmin={demoAccounts.find((a) => a.role === "admin")}
             onQuickStudentDemo={handleSwitchDemoUser}
           />
         )}
@@ -409,6 +411,13 @@ function App() {
           <Templates
             currentUser={user}
             onNavigate={setActivePage}
+          />
+        )}
+
+        {activePage === "skpi" && (
+          <SkpiNonLombaPage
+            user={user}
+            showToast={showToast}
           />
         )}
 

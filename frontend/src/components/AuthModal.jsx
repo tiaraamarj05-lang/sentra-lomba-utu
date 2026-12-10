@@ -232,20 +232,35 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
                 {loading ? "Memproses..." : "Masuk Sekarang"}
               </button>
 
-              {defaultStudent && (
+              {(defaultStudent || adminDemo) && (
                 <div className="pt-3 border-t border-slate-200/80 space-y-2">
                   <p className="text-[11px] text-center text-slate-500">
-                    Ingin langsung mencoba fitur mahasiswa tanpa mendaftar?
+                    Ingin langsung mencoba sistem tanpa mendaftar?
                   </p>
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleQuickDemo(defaultStudent.id)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0369A1] border border-sky-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
-                  >
-                    <Icon name="Zap" className="w-4 h-4 text-[#0284C7]" />
-                    Masuk Cepat (Akun Demo Mahasiswa)
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {defaultStudent && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleQuickDemo(defaultStudent.id)}
+                        className="w-full py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0369A1] border border-sky-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                      >
+                        <Icon name="Zap" className="w-4 h-4 text-[#0284C7]" />
+                        Demo Mahasiswa
+                      </button>
+                    )}
+                    {adminDemo && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleQuickDemo(adminDemo.id)}
+                        className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F172A] border border-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                      >
+                        <Icon name="ShieldCheck" className="w-4 h-4 text-[#1E3A8A]" />
+                        Demo Admin
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </form>

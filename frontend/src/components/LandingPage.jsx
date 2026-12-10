@@ -1,6 +1,6 @@
 window.UTU = window.UTU || {};
 
-window.UTU.LandingPage = function LandingPage({ onOpenLogin, onOpenRegister, onQuickStudentDemo, defaultStudent }) {
+window.UTU.LandingPage = function LandingPage({ onOpenLogin, onOpenRegister, onQuickStudentDemo, defaultStudent, defaultAdmin }) {
   const Icon = window.UTU.Icon;
   const M = window.UTU.motion || { div: "div", button: "button", h1: "h1", p: "p" };
   const landingRef = React.useRef(null);
@@ -184,20 +184,36 @@ window.UTU.LandingPage = function LandingPage({ onOpenLogin, onOpenRegister, onQ
               </button>
             </M.div>
 
-            {/* Quick Student Demo Shortcut */}
-            {defaultStudent && onQuickStudentDemo && (
-              <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onQuickStudentDemo(defaultStudent.id)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-400/35 text-xs font-bold transition-all w-full sm:w-fit"
-                >
-                  <Icon name="Zap" className="w-3.5 h-3.5 text-amber-400" />
-                  Masuk Cepat (Akun Demo Mahasiswa)
-                </button>
-                <span className="text-[11px] text-slate-400">
-                  Uji langsung sebagai <strong className="text-slate-200">{defaultStudent.name}</strong> ({defaultStudent.study_program})
-                </span>
+            {/* Quick Student & Admin Demo Shortcuts */}
+            {(defaultStudent || defaultAdmin) && onQuickStudentDemo && (
+              <div className="pt-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {defaultStudent && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickStudentDemo(defaultStudent.id)}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-400/35 text-xs font-bold transition-all w-full sm:w-fit"
+                    >
+                      <Icon name="Zap" className="w-3.5 h-3.5 text-amber-400" />
+                      Akun Demo Mahasiswa
+                    </button>
+                  )}
+                  {defaultAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickStudentDemo(defaultAdmin.id)}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-sky-400/35 text-xs font-bold transition-all w-full sm:w-fit"
+                    >
+                      <Icon name="ShieldCheck" className="w-3.5 h-3.5 text-sky-400" />
+                      Akun Demo Admin
+                    </button>
+                  )}
+                </div>
+                {defaultStudent && (
+                  <p className="text-[11px] text-slate-400">
+                    Uji langsung sebagai <strong className="text-slate-200">{defaultStudent.name}</strong> ({defaultStudent.study_program}) atau <strong className="text-sky-300">Admin UTU</strong>
+                  </p>
+                )}
               </div>
             )}
 

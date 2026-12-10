@@ -37,14 +37,20 @@ window.UTU.FACULTIES = {
 
 window.UTU.COMPETITION_CATEGORIES = [
   "PKM",
+  "PIMNAS & PILMAPRES",
   "GEMASTIK",
   "KMI Expo",
   "LIDM",
   "Hackathon",
   "Data Science",
+  "Debat (KDMI/NUDC)",
+  "Sains & Teknologi",
   "Karya Tulis Ilmiah",
   "Business Plan",
   "Desain UI/UX",
+  "Poster & Umum",
+  "Seni, Olahraga & Keagamaan",
+  "Ormawa & Pengabdian",
 ];
 
 window.UTU.COMPETITION_LEVELS = ["Regional", "Nasional", "Internasional"];

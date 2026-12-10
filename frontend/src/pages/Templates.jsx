@@ -8,8 +8,9 @@ window.UTU.Templates = function Templates({ currentUser, onNavigate }) {
   const [success, setSuccess] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState("Semua");
   const [showAddModal, setShowAddModal] = React.useState(false);
+  const [editingTemplate, setEditingTemplate] = React.useState(null);
 
-  // Form add template (admin)
+  // Form add / edit template (admin)
   const [newTitle, setNewTitle] = React.useState("");
   const [newCategory, setNewCategory] = React.useState("Template Proposal");
   const [newDescription, setNewDescription] = React.useState("");
@@ -42,26 +43,53 @@ window.UTU.Templates = function Templates({ currentUser, onNavigate }) {
     loadTemplates();
   }, [selectedCategory]);
 
-  const handleCreateTemplate = async (e) => {
+  const openCreateModal = () => {
+    setEditingTemplate(null);
+    setNewTitle("");
+    setNewCategory("Template Proposal");
+    setNewDescription("");
+    setNewFileFormat("DOCX");
+    setNewDownloadUrl("/templates/template_proposal_pkm_utu.docx");
+    setShowAddModal(true);
+  };
+
+  const openEditModal = (tpl) => {
+    setEditingTemplate(tpl);
+    setNewTitle(tpl.title || "");
+    setNewCategory(tpl.category || "Template Proposal");
+    setNewDescription(tpl.description || "");
+    setNewFileFormat(tpl.file_format || "DOCX");
+    setNewDownloadUrl(tpl.download_url || "/templates/template_proposal_pkm_utu.docx");
+    setShowAddModal(true);
+  };
+
+  const handleSaveTemplate = async (e) => {
     e.preventDefault();
     try {
       setSubmitting(true);
       setError("");
-      await window.UTU.api.createTemplate({
+      const payload = {
         title: newTitle,
         category: newCategory,
         description: newDescription,
         file_format: newFileFormat,
         download_url: newDownloadUrl,
-      });
-      setSuccess("Template dokumen berhasil ditambahkan!");
+      };
+      if (editingTemplate) {
+        await window.UTU.api.updateTemplate(editingTemplate.id, payload);
+        setSuccess("Template dokumen berhasil diperbarui!");
+      } else {
+        await window.UTU.api.createTemplate(payload);
+        setSuccess("Template dokumen berhasil ditambahkan!");
+      }
       setShowAddModal(false);
+      setEditingTemplate(null);
       setNewTitle("");
       setNewDescription("");
       loadTemplates();
       setTimeout(() => setSuccess(""), 4000);
     } catch (err) {
-      setError(err.message || "Gagal menambahkan template.");
+      setError(err.message || "Gagal menyimpan template.");
     } finally {
       setSubmitting(false);
     }
@@ -102,7 +130,7 @@ window.UTU.Templates = function Templates({ currentUser, onNavigate }) {
 
           {isAdmin && (
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={openCreateModal}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-sky-500/20 transition-all self-start md:self-auto"
             >
               <Icon name="plus" className="w-4 h-4" />
@@ -178,13 +206,24 @@ window.UTU.Templates = function Templates({ currentUser, onNavigate }) {
                     </span>
                   </div>
                   {isAdmin && (
-                    <button
-                      onClick={() => handleDeleteTemplate(tpl.id, tpl.title)}
-                      className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors"
-                      title="Hapus template"
-                    >
-                      <Icon name="trash-2" className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(tpl)}
+                        className="text-slate-400 hover:text-sky-600 p-1 rounded-lg transition-colors"
+                        title="Edit template"
+                      >
+                        <Icon name="pencil" className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTemplate(tpl.id, tpl.title)}
+                        className="text-slate-400 hover:text-rose-600 p-1 rounded-lg transition-colors"
+                        title="Hapus template"
+                      >
+                        <Icon name="trash-2" className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -227,24 +266,31 @@ window.UTU.Templates = function Templates({ currentUser, onNavigate }) {
         </ul>
       </div>
 
-      {/* Modal Tambah Template (Admin Biro) */}
+      {/* Modal Tambah / Edit Template (Admin) */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in overflow-y-auto"
+        >
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 my-8">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Icon name="file-plus" className="w-5 h-5 text-sky-600" />
-                Tambah Template Dokumen Admin
+                <Icon name={editingTemplate ? "pencil" : "file-plus"} className="w-5 h-5 text-sky-600" />
+                {editingTemplate ? "Edit Template Dokumen Admin" : "Tambah Template Dokumen Admin"}
               </h3>
               <button
-                onClick={() => setShowAddModal(false)}
+                type="button"
+                onClick={() => {
+                  setShowAddModal(false);
+                  setEditingTemplate(null);
+                }}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
                 <Icon name="x" className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateTemplate} className="space-y-4">
+            <form onSubmit={handleSaveTemplate} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Judul Dokumen Template</label>
                 <input

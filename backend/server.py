@@ -1,4 +1,5 @@
 import csv
+import html
 import io
 import json
 import mimetypes
@@ -1435,26 +1436,35 @@ class SentraHandler(BaseHTTPRequestHandler):
                             continue
                     filtered_export.append(t)
 
-                output = io.StringIO()
-                output.write("\ufeff")  # UTF-8 BOM for Microsoft Excel
-                writer = csv.writer(output)
-                writer.writerow(
-                    [
-                        "Tahun",
-                        "Nama Lomba",
-                        "Tingkat",
-                        "Penyelenggara",
-                        "Tanggal Pelaksanaan",
-                        "Capaian Juara",
-                        "Jenis Kepesertaan (Individu/Tim)",
-                        "Daftar NIM & Nama Mahasiswa",
-                        "Program Studi",
-                        "Dosen Pembimbing",
-                        "NIDN Pembimbing",
-                        "Status Kelengkapan Berkas",
-                        "Status Validasi SIMKATMAWA",
-                    ]
-                )
+                export_format = (qs.get("format", ["csv"])[0] or "csv").strip().lower()
+
+                def _clean_cell(val: Any) -> str:
+                    if val is None:
+                        return "-"
+                    s = re.sub(r"[\r\n]+", " ", str(val)).strip()
+                    return s if s else "-"
+
+                headers = [
+                    "Tahun",
+                    "Nama Lomba",
+                    "Tingkat",
+                    "Penyelenggara",
+                    "Tanggal Pelaksanaan",
+                    "Capaian Juara",
+                    "Jenis Kepesertaan (Individu/Tim)",
+                    "Daftar NIM & Nama Mahasiswa",
+                    "Program Studi",
+                    "Dosen Pembimbing",
+                    "NIDN Pembimbing",
+                    "Status Kelengkapan Berkas",
+                    "Status Validasi SIMKATMAWA",
+                ]
+                rows_data = []
+                simkat_map = {
+                    "verified": "Tervalidasi SIMKATMAWA",
+                    "needs_revision": "Perlu Revisi Berkas",
+                    "pending_verification": "Menunggu Verifikasi Admin",
+                }
                 for t in filtered_export:
                     tahun_str = (t.get("event_start_date") or t.get("competition_deadline") or "-")[:4]
                     tingkat_str = t.get("achievement_level") or t.get("competition_level") or "-"
@@ -1468,29 +1478,73 @@ class SentraHandler(BaseHTTPRequestHandler):
                     prodi_str = ", ".join(t["distinct_programs"])
                     docs_cnt = t.get("docs_complete_count", 0)
                     docs_label = f"{docs_cnt}/3 Berkas Lengkap"
-                    simkat_map = {
-                        "verified": "Tervalidasi SIMKATMAWA",
-                        "needs_revision": "Perlu Revisi Berkas",
-                        "pending_verification": "Menunggu Verifikasi Admin",
-                    }
                     simkat_label = simkat_map.get(t.get("simkatmawa_status"), "Menunggu Verifikasi Admin")
-                    writer.writerow(
+                    rows_data.append(
                         [
-                            tahun_str,
-                            t["competition_title"],
-                            tingkat_str,
-                            penyelenggara_str,
-                            tgl_str,
-                            t["achievement_title"] or t["competition_status"],
-                            jenis_str,
-                            mhs_str,
-                            prodi_str,
-                            t["advisor_name"] or "-",
-                            t.get("mentor_nidn") or "-",
-                            docs_label,
-                            simkat_label,
+                            _clean_cell(tahun_str),
+                            _clean_cell(t["competition_title"]),
+                            _clean_cell(tingkat_str),
+                            _clean_cell(penyelenggara_str),
+                            _clean_cell(tgl_str),
+                            _clean_cell(t["achievement_title"] or t["competition_status"]),
+                            _clean_cell(jenis_str),
+                            _clean_cell(mhs_str),
+                            _clean_cell(prodi_str),
+                            _clean_cell(t["advisor_name"] or "-"),
+                            _clean_cell(t.get("mentor_nidn") or "-"),
+                            _clean_cell(docs_label),
+                            _clean_cell(simkat_label),
                         ]
                     )
+
+                if export_format == "excel":
+                    generated_at = datetime.now().strftime("%d-%m-%Y %H:%M")
+                    html_parts = [
+                        "<!DOCTYPE html>",
+                        '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">',
+                        "<head>",
+                        '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">',
+                        "<style>",
+                        "body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; color: #0F172A; }",
+                        "table { border-collapse: collapse; width: 100%; }",
+                        "th, td { border: 1px solid #CBD5E1; padding: 6px 8px; vertical-align: top; text-align: left; }",
+                        "th { background-color: #0F172A; color: #FFFFFF; font-weight: bold; white-space: nowrap; }",
+                        "tr:nth-child(even) td { background-color: #F8FAFC; }",
+                        ".text-cell { mso-number-format: '\\@'; }",
+                        ".title-row td { border: none; font-size: 14pt; font-weight: bold; color: #0F172A; padding: 4px 0; }",
+                        ".subtitle-row td { border: none; font-size: 10pt; color: #475569; padding: 0 0 10px 0; }",
+                        "</style>",
+                        "</head>",
+                        "<body>",
+                        "<table>",
+                        f'<tr class="title-row"><td colspan="{len(headers)}">REKAPITULASI PRESTASI MAHASISWA &amp; SIMKATMAWA — UNIVERSITAS TEUKU UMAR</td></tr>',
+                        f'<tr class="subtitle-row"><td colspan="{len(headers)}">Diunduh pada: {html.escape(generated_at)} WIB &bull; Total Data: {len(rows_data)} Tim/Peserta</td></tr>',
+                        "<tr>" + "".join(f"<th>{html.escape(h)}</th>" for h in headers) + "</tr>",
+                    ]
+                    for r in rows_data:
+                        cells_html = []
+                        for idx, cell in enumerate(r):
+                            cls = ' class="text-cell"' if idx in (0, 7, 10) else ""
+                            cells_html.append(f"<td{cls}>{html.escape(cell)}</td>")
+                        html_parts.append("<tr>" + "".join(cells_html) + "</tr>")
+                    html_parts.extend(["</table>", "</body>", "</html>"])
+                    excel_bytes = "\n".join(html_parts).encode("utf-8")
+                    filename = f"rekap-simkatmawa-utu-{datetime.now().strftime('%Y%m%d')}.xls"
+                    self.send_response(200)
+                    self._send_cors_headers()
+                    self.send_header("Content-Type", "application/vnd.ms-excel; charset=utf-8")
+                    self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                    self.send_header("Content-Length", str(len(excel_bytes)))
+                    self.end_headers()
+                    self.wfile.write(excel_bytes)
+                    return
+
+                output = io.StringIO()
+                output.write("\ufeff")  # UTF-8 BOM for Microsoft Excel
+                writer = csv.writer(output, lineterminator="\r\n")
+                writer.writerow(headers)
+                for r in rows_data:
+                    writer.writerow(r)
 
                 csv_bytes = output.getvalue().encode("utf-8")
                 filename = f"rekap-simkatmawa-utu-{datetime.now().strftime('%Y%m%d')}.csv"
@@ -1501,6 +1555,52 @@ class SentraHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(csv_bytes)))
                 self.end_headers()
                 self.wfile.write(csv_bytes)
+                return
+
+            if path == "/api/skpi-activities":
+                if user["role"] == "admin":
+                    rows = conn.execute(
+                        """
+                        SELECT s.*, u.name AS student_name, u.nim AS student_nim,
+                               u.faculty AS student_faculty, u.study_program AS student_program
+                        FROM skpi_activities s
+                        JOIN users u ON u.id = s.user_id
+                        ORDER BY s.id DESC
+                        """
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """
+                        SELECT s.*, u.name AS student_name, u.nim AS student_nim,
+                               u.faculty AS student_faculty, u.study_program AS student_program
+                        FROM skpi_activities s
+                        JOIN users u ON u.id = s.user_id
+                        WHERE s.user_id = ?
+                        ORDER BY s.id DESC
+                        """,
+                        (user["id"],),
+                    ).fetchall()
+                items = [dict(r) for r in rows]
+                verified_items = [x for x in items if x["status"] == "verified"]
+                pending_count = sum(1 for x in items if x["status"] == "pending")
+                revision_count = sum(1 for x in items if x["status"] == "needs_revision")
+                summary_payload = {
+                    "verified_count": len(verified_items),
+                    "pending_count": pending_count,
+                    "revision_count": revision_count,
+                    "total_count": len(items),
+                }
+                if user["role"] == "admin":
+                    summary_payload["total_students"] = len({x["user_id"] for x in items})
+                else:
+                    summary_payload["total_points"] = sum(int(x.get("skpi_points") or 0) for x in verified_items)
+                self._send_json(
+                    200,
+                    {
+                        "activities": items,
+                        "summary": summary_payload,
+                    },
+                )
                 return
 
             self._send_json(404, {"error": "Endpoint tidak ditemukan."})
@@ -1519,9 +1619,6 @@ class SentraHandler(BaseHTTPRequestHandler):
                     row = conn.execute("SELECT * FROM users WHERE id = ?", (demo_user_id,)).fetchone()
                     if not row:
                         self._send_json(404, {"error": "Akun demo tidak ditemukan."})
-                        return
-                    if row["role"] == "admin":
-                        self._send_json(403, {"error": "Akses Admin Akademik & Kemahasiswaan UTU wajib menggunakan email dan kata sandi resmi."})
                         return
                     token = self._create_session(conn, row["id"])
                     self._send_json(200, {"token": token, "user": serialize_user(row)})
@@ -2345,6 +2442,68 @@ class SentraHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path == "/api/skpi-activities":
+                if user["role"] != "student":
+                    self._send_json(403, {"error": "Hanya mahasiswa yang dapat mengajukan aktivitas poin SKPI."})
+                    return
+                title = (body.get("title") or "").strip()
+                category = (body.get("category") or "Organisasi & Kepemimpinan").strip()
+                role_position = (body.get("role_position") or "Peserta Aktif").strip()
+                level = (body.get("level") or "Universitas").strip()
+                organizer = (body.get("organizer") or "").strip()
+                activity_date = (body.get("activity_date") or "").strip()
+                proof_url = (body.get("proof_url") or "").strip()
+                description = (body.get("description") or "").strip()
+
+                if not title:
+                    self._send_json(400, {"error": "Nama aktivitas SKPI wajib diisi."})
+                    return
+
+                level_points = {
+                    "Jurusan / Prodi": 5,
+                    "Fakultas": 10,
+                    "Universitas": 15,
+                    "Regional / Provinsi": 20,
+                    "Nasional": 25,
+                    "Internasional": 35,
+                }
+                try:
+                    skpi_points = int(body.get("skpi_points") or level_points.get(level, 10))
+                except (TypeError, ValueError):
+                    skpi_points = level_points.get(level, 10)
+                if skpi_points < 1 or skpi_points > 100:
+                    skpi_points = 10
+
+                now_iso = datetime.now().isoformat(timespec="seconds")
+                cur = conn.cursor()
+                cur.execute(
+                    """
+                    INSERT INTO skpi_activities (
+                        user_id, title, category, role_position, level, organizer,
+                        activity_date, skpi_points, proof_url, description,
+                        status, admin_notes, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', ?)
+                    """,
+                    (
+                        user["id"], title, category, role_position, level, organizer,
+                        activity_date, skpi_points, proof_url, description, now_iso,
+                    ),
+                )
+                aid = cur.lastrowid
+                conn.commit()
+                row = conn.execute(
+                    """
+                    SELECT s.*, u.name AS student_name, u.nim AS student_nim,
+                           u.faculty AS student_faculty, u.study_program AS student_program
+                    FROM skpi_activities s
+                    JOIN users u ON u.id = s.user_id
+                    WHERE s.id = ?
+                    """,
+                    (aid,),
+                ).fetchone()
+                self._send_json(201, {"activity": dict(row), "message": "Aktivitas SKPI berhasil diajukan untuk verifikasi Admin!"})
+                return
+
             self._send_json(404, {"error": "Endpoint POST tidak ditemukan."})
         finally:
             conn.close()
@@ -2509,6 +2668,124 @@ class SentraHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path.startswith("/api/admin/teams/"):
+                if user["role"] != "admin":
+                    self._send_json(403, {"error": "Hanya Admin Tim Prestasi dan Kemahasiswaan yang dapat mengedit data tim."})
+                    return
+                parts = path.strip("/").split("/")
+                if len(parts) != 4 or not parts[3].isdigit():
+                    self._send_json(400, {"error": "ID tim tidak valid."})
+                    return
+                team_id = int(parts[3])
+                body = self._read_json_body()
+                team_row = conn.execute("SELECT * FROM teams WHERE id = ?", (team_id,)).fetchone()
+                if not team_row:
+                    self._send_json(404, {"error": "Tim tidak ditemukan."})
+                    return
+                team_name = (body.get("team_name") if body.get("team_name") is not None else team_row["team_name"]).strip()
+                title = (body.get("title") if body.get("title") is not None else team_row["title"]).strip()
+                description = (body.get("description") if body.get("description") is not None else team_row["description"]).strip()
+                if not team_name:
+                    self._send_json(400, {"error": "Nama tim wajib diisi."})
+                    return
+
+                try:
+                    max_members = int(body.get("max_members", team_row["max_members"]))
+                except (TypeError, ValueError):
+                    max_members = team_row["max_members"]
+                if max_members < 1 or max_members > 20:
+                    self._send_json(400, {"error": "Kuota anggota harus antara 1 sampai 20 orang."})
+                    return
+
+                status = (body.get("status") or team_row["status"]).strip()
+                if status not in ("open", "closed"):
+                    status = team_row["status"]
+                is_finalized = 1 if body.get("is_finalized", team_row["is_finalized"]) else 0
+
+                comp_status = (body.get("competition_status") or team_row["competition_status"]).strip()
+                if comp_status not in VALID_COMPETITION_STATUSES:
+                    self._send_json(400, {"error": "Status lomba tidak valid."})
+                    return
+
+                achievement_title = (body.get("achievement_title") if body.get("achievement_title") is not None else (team_row["achievement_title"] or "")).strip()
+                achievement_level = (body.get("achievement_level") if body.get("achievement_level") is not None else (team_row["achievement_level"] or "")).strip()
+                if achievement_level and achievement_level not in ("Internasional", "Nasional", "Regional", "Provinsi"):
+                    self._send_json(400, {"error": "Tingkat prestasi tidak valid."})
+                    return
+                event_organizer = (body.get("event_organizer") if body.get("event_organizer") is not None else (team_row["event_organizer"] or "")).strip()
+                event_start_date = (body.get("event_start_date") if body.get("event_start_date") is not None else (team_row["event_start_date"] or "")).strip()
+                event_end_date = (body.get("event_end_date") if body.get("event_end_date") is not None else (team_row["event_end_date"] or "")).strip()
+                advisor_name = (body.get("advisor_name") if body.get("advisor_name") is not None else (team_row["advisor_name"] or "")).strip()
+                mentor_nidn = (body.get("mentor_nidn") if body.get("mentor_nidn") is not None else (team_row["mentor_nidn"] or "")).strip()
+                simkat_status = (body.get("simkatmawa_status") or team_row["simkatmawa_status"] or "pending_verification").strip()
+                if simkat_status not in ("pending_verification", "needs_revision", "verified"):
+                    simkat_status = team_row["simkatmawa_status"] or "pending_verification"
+
+                conn.execute(
+                    """
+                    UPDATE teams
+                    SET team_name = ?, title = ?, description = ?, max_members = ?,
+                        status = ?, is_finalized = ?, competition_status = ?,
+                        achievement_title = ?, achievement_level = ?, event_organizer = ?,
+                        event_start_date = ?, event_end_date = ?, advisor_name = ?,
+                        mentor_nidn = ?, simkatmawa_status = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        team_name, title, description, max_members,
+                        status, is_finalized, comp_status,
+                        achievement_title, achievement_level, event_organizer,
+                        event_start_date, event_end_date, advisor_name,
+                        mentor_nidn, simkat_status, team_id,
+                    ),
+                )
+                conn.commit()
+                teams = fetch_teams_enriched(conn, user)
+                updated_team = next((t for t in teams if t["id"] == team_id), None)
+                self._send_json(200, {"team": updated_team, "message": "Data tim & peserta berhasil diperbarui."})
+                return
+
+            if path.startswith("/api/templates/"):
+                if user["role"] != "admin":
+                    self._send_json(403, {"error": "Hanya Admin Tim Prestasi dan Kemahasiswaan yang dapat mengedit template dokumen."})
+                    return
+                parts = path.strip("/").split("/")
+                if len(parts) != 3 or not parts[2].isdigit():
+                    self._send_json(400, {"error": "ID template tidak valid."})
+                    return
+                template_id = int(parts[2])
+                body = self._read_json_body()
+                row = conn.execute("SELECT * FROM document_templates WHERE id = ?", (template_id,)).fetchone()
+                if not row:
+                    self._send_json(404, {"error": "Template dokumen tidak ditemukan."})
+                    return
+
+                title = (body.get("title") if body.get("title") is not None else row["title"]).strip()
+                category = (body.get("category") or row["category"]).strip()
+                if category not in ("Template Proposal", "Surat Pengantar", "Lembar Pengesahan", "Panduan Lomba"):
+                    category = row["category"]
+                description = (body.get("description") if body.get("description") is not None else row["description"]).strip()
+                file_format = (body.get("file_format") or row["file_format"]).strip().upper()
+                download_url = (body.get("download_url") if body.get("download_url") is not None else row["download_url"]).strip()
+
+                if not title or not description:
+                    self._send_json(400, {"error": "Judul dan deskripsi template wajib diisi."})
+                    return
+
+                now_iso = datetime.now().isoformat(timespec="seconds")
+                conn.execute(
+                    """
+                    UPDATE document_templates
+                    SET title = ?, category = ?, description = ?, file_format = ?, download_url = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (title, category, description, file_format, download_url, now_iso, template_id),
+                )
+                conn.commit()
+                updated = conn.execute("SELECT * FROM document_templates WHERE id = ?", (template_id,)).fetchone()
+                self._send_json(200, {"template": dict(updated), "message": "Template dokumen berhasil diperbarui!"})
+                return
+
             self._send_json(404, {"error": "Endpoint PUT tidak ditemukan."})
         finally:
             conn.close()
@@ -2591,6 +2868,51 @@ class SentraHandler(BaseHTTPRequestHandler):
                 )
                 self._send_json(200, {"team": updated_team, "message": msg})
                 return
+
+            if path.startswith("/api/skpi-activities/") and path.endswith("/verify"):
+                if user["role"] != "admin":
+                    self._send_json(403, {"error": "Hanya Admin Tim Prestasi dan Kemahasiswaan yang dapat memvalidasi poin SKPI."})
+                    return
+                parts = path.strip("/").split("/")
+                if len(parts) != 4 or not parts[2].isdigit():
+                    self._send_json(400, {"error": "ID aktivitas SKPI tidak valid."})
+                    return
+                act_id = int(parts[2])
+                body = self._read_json_body()
+                row = conn.execute("SELECT * FROM skpi_activities WHERE id = ?", (act_id,)).fetchone()
+                if not row:
+                    self._send_json(404, {"error": "Aktivitas SKPI tidak ditemukan."})
+                    return
+                next_status = (body.get("status") or "").strip().lower()
+                if next_status not in ("verified", "needs_revision", "pending"):
+                    self._send_json(400, {"error": "Status validasi SKPI tidak valid."})
+                    return
+                admin_notes = (body.get("admin_notes") or "").strip()
+                try:
+                    skpi_points = int(body.get("skpi_points", row["skpi_points"]))
+                except (TypeError, ValueError):
+                    skpi_points = row["skpi_points"]
+                conn.execute(
+                    "UPDATE skpi_activities SET status = ?, skpi_points = ?, admin_notes = ? WHERE id = ?",
+                    (next_status, skpi_points, admin_notes, act_id),
+                )
+                conn.commit()
+                updated = conn.execute(
+                    """
+                    SELECT s.*, u.name AS student_name, u.nim AS student_nim,
+                           u.faculty AS student_faculty, u.study_program AS student_program
+                    FROM skpi_activities s
+                    JOIN users u ON u.id = s.user_id
+                    WHERE s.id = ?
+                    """,
+                    (act_id,),
+                ).fetchone()
+                msg = (
+                    "Aktivitas & poin SKPI mahasiswa tervalidasi!"
+                    if next_status == "verified"
+                    else "Permintaan revisi aktivitas SKPI telah dikirim."
+                )
+                self._send_json(200, {"activity": dict(updated), "message": msg})
                 return
 
             self._send_json(404, {"error": "Endpoint PATCH tidak ditemukan."})
@@ -2680,6 +3002,46 @@ class SentraHandler(BaseHTTPRequestHandler):
                 conn.execute("DELETE FROM users WHERE id = ?", (target_id,))
                 conn.commit()
                 self._send_json(200, {"ok": True, "message": f"Akun {target['name']} ({target['nim']}) berhasil dihapus."})
+                return
+
+            if path.startswith("/api/admin/teams/"):
+                if user["role"] != "admin":
+                    self._send_json(403, {"error": "Hanya Admin Tim Prestasi dan Kemahasiswaan yang dapat menghapus data tim."})
+                    return
+                parts = path.strip("/").split("/")
+                if len(parts) != 4 or not parts[3].isdigit():
+                    self._send_json(400, {"error": "ID tim tidak valid."})
+                    return
+                team_id = int(parts[3])
+                team_row = conn.execute("SELECT id, team_name FROM teams WHERE id = ?", (team_id,)).fetchone()
+                if not team_row:
+                    self._send_json(404, {"error": "Tim tidak ditemukan."})
+                    return
+                conn.execute("DELETE FROM team_messages WHERE team_id = ?", (team_id,))
+                conn.execute("DELETE FROM team_applications WHERE team_id = ?", (team_id,))
+                conn.execute("DELETE FROM team_invitations WHERE team_id = ?", (team_id,))
+                conn.execute("DELETE FROM team_members WHERE team_id = ?", (team_id,))
+                conn.execute("DELETE FROM teams WHERE id = ?", (team_id,))
+                conn.commit()
+                self._send_json(200, {"ok": True, "message": f"Tim {team_row['team_name']} berhasil dihapus."})
+                return
+
+            if path.startswith("/api/skpi-activities/"):
+                parts = path.strip("/").split("/")
+                if len(parts) != 3 or not parts[2].isdigit():
+                    self._send_json(400, {"error": "ID aktivitas SKPI tidak valid."})
+                    return
+                act_id = int(parts[2])
+                row = conn.execute("SELECT * FROM skpi_activities WHERE id = ?", (act_id,)).fetchone()
+                if not row:
+                    self._send_json(404, {"error": "Aktivitas SKPI tidak ditemukan."})
+                    return
+                if user["role"] != "admin" and row["user_id"] != user["id"]:
+                    self._send_json(403, {"error": "Anda tidak memiliki izin menghapus aktivitas ini."})
+                    return
+                conn.execute("DELETE FROM skpi_activities WHERE id = ?", (act_id,))
+                conn.commit()
+                self._send_json(200, {"ok": True, "message": "Aktivitas SKPI berhasil dihapus."})
                 return
 
             self._send_json(404, {"error": "Endpoint DELETE tidak ditemukan."})

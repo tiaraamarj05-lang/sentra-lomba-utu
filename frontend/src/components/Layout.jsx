@@ -127,6 +127,11 @@ window.UTU.Layout = ({
       icon: "FileText",
     },
     {
+      id: "skpi",
+      label: "Aktivitas & Poin SKPI",
+      icon: "Award",
+    },
+    {
       id: "portfolio",
       label: "Profil & Lencana",
       icon: "UserCheck",
@@ -157,6 +162,11 @@ window.UTU.Layout = ({
       id: "templates",
       label: "Kelola Template Dokumen",
       icon: "FileText",
+    },
+    {
+      id: "skpi",
+      label: "Validasi Poin SKPI",
+      icon: "Award",
     },
     {
       id: "simkatmawa",

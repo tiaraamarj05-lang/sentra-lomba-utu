@@ -182,11 +182,23 @@ window.UTU.api = {
       body: JSON.stringify(payload),
     });
   },
+  updateAdminTeam(teamId, payload) {
+    return this.request(`/api/admin/teams/${teamId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+  deleteAdminTeam(teamId) {
+    return this.request(`/api/admin/teams/${teamId}`, {
+      method: "DELETE",
+    });
+  },
   async exportSimkatmawaCsv(filters = {}) {
     const token = this.getToken();
-    const qs = new URLSearchParams({ token });
+    const exportFormat = filters.format === "excel" ? "excel" : "csv";
+    const qs = new URLSearchParams({ token, format: exportFormat });
     Object.entries(filters).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== "" && v !== "Semua") {
+      if (k !== "format" && v !== undefined && v !== null && v !== "" && v !== "Semua") {
         qs.set(k, v);
       }
     });
@@ -199,7 +211,8 @@ window.UTU.api = {
     const downloadUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = downloadUrl;
-    a.download = `rekap-simkatmawa-utu-${new Date().toISOString().slice(0, 10)}.csv`;
+    const ext = exportFormat === "excel" ? "xls" : "csv";
+    a.download = `rekap-simkatmawa-utu-${new Date().toISOString().slice(0, 10)}.${ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -220,8 +233,34 @@ window.UTU.api = {
       body: JSON.stringify(payload),
     });
   },
+  updateTemplate(id, payload) {
+    return this.request(`/api/templates/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
   deleteTemplate(id) {
     return this.request(`/api/templates/${id}`, {
+      method: "DELETE",
+    });
+  },
+  getSkpiActivities() {
+    return this.request("/api/skpi-activities");
+  },
+  createSkpiActivity(payload) {
+    return this.request("/api/skpi-activities", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  verifySkpiActivity(id, payload) {
+    return this.request(`/api/skpi-activities/${id}/verify`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+  deleteSkpiActivity(id) {
+    return this.request(`/api/skpi-activities/${id}`, {
       method: "DELETE",
     });
   },
