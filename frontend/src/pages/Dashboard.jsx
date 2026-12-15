@@ -9,8 +9,28 @@ window.UTU.DashboardPage = ({
   onNavigate,
   onOpenApplyTeam,
 }) => {
-  const { Icon, getUrgencyStyle, formatDateID, getInitials } = window.UTU;
+  const { Icon, getUrgencyStyle, formatDateID, getInitials, api } = window.UTU;
   const M = window.UTU.motion || { button: "button", div: "div" };
+  const [auditLogs, setAuditLogs] = React.useState([]);
+  const [showAllFaculties, setShowAllFaculties] = React.useState(false);
+  const [showAllLogs, setShowAllLogs] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    if (user?.role === "admin" && api?.getAdminAuditLogs) {
+      api.getAdminAuditLogs().then((res) => {
+        if (!cancelled) setAuditLogs(res.logs || []);
+      }).catch(() => {});
+    }
+    return () => { cancelled = true; };
+  }, [user && user.id, user && user.role]);
+
+  const myTeamsCount = React.useMemo(() => {
+    if (!user || !teams) return 0;
+    return teams.filter(
+      (t) => t.leader?.id === user.id || (t.members || []).some((m) => m.user_id === user.id)
+    ).length;
+  }, [user, teams]);
 
   React.useEffect(() => {
     if (!window.gsap) return;
@@ -151,6 +171,58 @@ window.UTU.DashboardPage = ({
           </div>
         </div>
       </div>
+
+      {/* Panduan Langkah Cepat untuk Mahasiswa Baru (belum tergabung di tim mana pun) */}
+      {user?.role === "student" && myTeamsCount === 0 && (
+        <div className="glass-card rounded-3xl p-5 sm:p-6 border border-sky-200/80 bg-gradient-to-br from-sky-50/70 via-white to-emerald-50/40 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] flex items-center gap-2">
+                <Icon name="Compass" className="w-4 h-4 text-[#0284C7]" />
+                Panduan Langkah Cepat Mahasiswa UTU
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Ikuti 3 langkah berikut untuk mulai berkolaborasi dan mengumpulkan poin prestasi:
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate("portfolio")}
+              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-sky-400 text-left transition-all shadow-sm"
+            >
+              <span className="inline-block px-2 py-0.5 rounded-md bg-sky-100 text-[#0369A1] text-[10px] font-extrabold mb-1">
+                Langkah 1
+              </span>
+              <p className="text-xs font-extrabold text-[#0F172A]">Lengkapi Keahlian &amp; Minat</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Agar Smart Matchmaking mencocokkan tim terbaik.</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("competitions")}
+              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-sky-400 text-left transition-all shadow-sm"
+            >
+              <span className="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold mb-1">
+                Langkah 2
+              </span>
+              <p className="text-xs font-extrabold text-[#0F172A]">Pilih Lomba &amp; Buat / Gabung Tim</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Jelajahi direktori lomba resmi atau rekrut rekan lintas prodi.</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("skpi")}
+              className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-emerald-400 text-left transition-all shadow-sm"
+            >
+              <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold mb-1">
+                Langkah 3
+              </span>
+              <p className="text-xs font-extrabold text-[#0F172A]">Klaim Prestasi &amp; Poin SKPI</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Catat aktivitas lomba maupun non-lomba dan unduh transkrip PDF.</p>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 4 Summary Cards (Compact 2-column grid on mobile) */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
@@ -362,7 +434,7 @@ window.UTU.DashboardPage = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {facultyDistribution.map((item) => {
+          {(showAllFaculties ? facultyDistribution : facultyDistribution.slice(0, 6)).map((item) => {
             const pct = Math.round((item.count / maxFacCount) * 100);
             return (
               <div key={item.faculty} className="p-3.5 rounded-2xl bg-white border border-slate-200/80">
@@ -380,7 +452,72 @@ window.UTU.DashboardPage = ({
             );
           })}
         </div>
+        {facultyDistribution.length > 6 && (
+          <div className="mt-3 text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllFaculties((v) => !v)}
+              className="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+            >
+              {showAllFaculties
+                ? "Tampilkan Ringkas"
+                : `Lihat Semua Fakultas (${facultyDistribution.length})`}
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Log Aktivitas Admin Terbaru (Audit Trail) */}
+      {user?.role === "admin" && (
+        <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-extrabold text-[#0F172A] flex items-center gap-2">
+                <Icon name="ShieldCheck" className="w-4 h-4 text-[#0284C7]" />
+                Log Aktivitas &amp; Audit Admin Terbaru
+              </h3>
+              <p className="text-xs text-slate-500">
+                Rekam jejak tindakan penting Admin (edit/hapus tim &amp; akun, validasi SIMKATMAWA dan SKPI).
+              </p>
+            </div>
+          </div>
+          {auditLogs.length === 0 ? (
+            <p className="text-xs text-slate-500 py-3">Belum ada aktivitas audit tercatat pada sesi ini.</p>
+          ) : (
+            <>
+            <div className="space-y-2 max-h-64 overflow-y-auto custom-scroll pr-1">
+              {(showAllLogs ? auditLogs.slice(0, 20) : auditLogs.slice(0, 4)).map((log) => (
+                <div
+                  key={log.id}
+                  className="p-3 rounded-2xl bg-white border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
+                >
+                  <div>
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-[#0F172A] font-bold text-[10px] uppercase mr-2">
+                      {log.action}
+                    </span>
+                    <span className="font-semibold text-[#0F172A]">{log.details || `${log.target_type} #${log.target_id}`}</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 shrink-0">
+                    {log.actor_name} &bull; {(log.created_at || "").replace("T", " ")}
+                  </span>
+                </div>
+              ))}
+            </div>
+            {auditLogs.length > 4 && (
+              <div className="pt-1 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllLogs((v) => !v)}
+                  className="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                >
+                  {showAllLogs ? "Tampilkan Ringkas" : `Lihat Semua Log (${Math.min(auditLogs.length, 20)})`}
+                </button>
+              </div>
+            )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };

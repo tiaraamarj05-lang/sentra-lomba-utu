@@ -56,10 +56,27 @@ window.UTU.Layout = ({
   onLogout,
   children,
 }) => {
-  const { Icon, VerifiedBadge, getInitials } = window.UTU;
+  const { Icon, VerifiedBadge, getInitials, api } = window.UTU;
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = React.useState(false);
+  const [notifOpen, setNotifOpen] = React.useState(false);
+  const [notifications, setNotifications] = React.useState([]);
   const [showScrollTop, setShowScrollTop] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const loadNotif = async () => {
+      if (!user || !api?.getNotifications) return;
+      try {
+        const res = await api.getNotifications();
+        if (!cancelled) setNotifications(res.notifications || []);
+      } catch (e) {}
+    };
+    loadNotif();
+    return () => {
+      cancelled = true;
+    };
+  }, [user && user.id, activePage]);
 
   React.useEffect(() => {
     const onScroll = () => {
@@ -273,8 +290,64 @@ window.UTU.Layout = ({
             })}
           </nav>
 
-          {/* SECTION 3 (KANAN): Kartu Profil Pengguna (Bersih tanpa tombol Reset/Switch publik) */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* SECTION 3 (KANAN): Notifikasi & Kartu Profil Pengguna */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Lonceng Notifikasi Terpusat */}
+            <div className="relative">
+              <button
+                type="button"
+                title="Pusat Notifikasi"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  setProfileDropdownOpen(false);
+                }}
+                className="relative p-2.5 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white transition-all shadow-sm"
+              >
+                <Icon name="Bell" className="w-4 h-4" />
+                {notifications.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow">
+                    {notifications.length}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setNotifOpen(false)} />
+                  <div className="fixed inset-x-3 top-[4.25rem] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-80 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-3 z-20 text-slate-100 animate-fade-in">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
+                      <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                        <Icon name="Bell" className="w-3.5 h-3.5 text-sky-400" />
+                        Pusat Notifikasi ({notifications.length})
+                      </span>
+                    </div>
+                    {notifications.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-4 text-center">
+                        Tidak ada notifikasi baru saat ini.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-72 overflow-y-auto custom-scroll">
+                        {notifications.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              if (n.page) setActivePage(n.page);
+                            }}
+                            className="w-full text-left p-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/70 transition-colors"
+                          >
+                            <p className="text-xs font-bold text-white leading-snug">{n.title}</p>
+                            <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">{n.detail}</p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
             {/* Profil Dropdown Trigger */}
             <div className="relative">
               <button

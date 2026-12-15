@@ -7,6 +7,13 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
   const [regError, setRegError] = React.useState("");
 
   const [loginForm, setLoginForm] = React.useState({ identifier: "", password: "" });
+  const [forgotForm, setForgotForm] = React.useState({
+    email: "",
+    nim: "",
+    new_password: "",
+    confirm_password: "",
+  });
+  const [forgotError, setForgotError] = React.useState("");
   const facultyKeys = Object.keys(FACULTIES);
   const [regForm, setRegForm] = React.useState({
     name: "",
@@ -24,6 +31,18 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
   const studentDemos = demoAccounts.filter((a) => a.role === "student");
   const adminDemo = demoAccounts.find((a) => a.role === "admin");
   const defaultStudent = studentDemos[0];
+
+  const getPasswordStrength = (pw) => {
+    if (!pw) return null;
+    let score = 0;
+    if (pw.length >= 6) score += 1;
+    if (pw.length >= 9) score += 1;
+    if (/[A-Z]/.test(pw) && /[0-9]/.test(pw)) score += 1;
+    if (/[^A-Za-z0-9]/.test(pw)) score += 1;
+    if (score <= 1) return { label: "Lemah", cls: "text-rose-600 bg-rose-50 border-rose-200" };
+    if (score <= 2) return { label: "Sedang", cls: "text-amber-700 bg-amber-50 border-amber-200" };
+    return { label: "Kuat", cls: "text-emerald-700 bg-emerald-50 border-emerald-200" };
+  };
 
   const handleQuickDemo = async (accountId) => {
     setLoading(true);
@@ -73,6 +92,40 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
       showToast("Akun mahasiswa UTU berhasil didaftarkan!", "success");
     } catch (err) {
       setRegError(err.message);
+      showToast(err.message, "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setForgotError("");
+    if (forgotForm.new_password.length < 6) {
+      const msg = "Kata sandi baru minimal 6 karakter.";
+      setForgotError(msg);
+      showToast(msg, "error");
+      return;
+    }
+    if (forgotForm.new_password !== forgotForm.confirm_password) {
+      const msg = "Konfirmasi kata sandi baru tidak cocok.";
+      setForgotError(msg);
+      showToast(msg, "error");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.forgotPassword({
+        email: forgotForm.email.trim(),
+        nim: forgotForm.nim.trim(),
+        new_password: forgotForm.new_password,
+      });
+      showToast(res.message, "success");
+      setLoginForm({ identifier: forgotForm.email.trim(), password: "" });
+      setForgotForm({ email: "", nim: "", new_password: "", confirm_password: "" });
+      setMode("login");
+    } catch (err) {
+      setForgotError(err.message);
       showToast(err.message, "error");
     } finally {
       setLoading(false);
@@ -214,7 +267,19 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Kata Sandi</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700">Kata Sandi</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotError("");
+                      setMode("forgot");
+                    }}
+                    className="text-[11px] font-semibold text-[#0284C7] hover:underline"
+                  >
+                    Lupa kata sandi?
+                  </button>
+                </div>
                 <input
                   type="password"
                   required
@@ -263,6 +328,84 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
                   </div>
                 </div>
               )}
+            </form>
+          )}
+
+          {mode === "forgot" && (
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-900 leading-relaxed">
+                Verifikasi identitas akun mahasiswa menggunakan <strong>Email</strong> dan <strong>NIM (13 digit)</strong> yang terdaftar untuk mengatur ulang kata sandi Anda.
+              </div>
+              {forgotError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                  {forgotError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Email Terdaftar *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="nama@mhs.utu.ac.id"
+                  value={forgotForm.email}
+                  onChange={(e) => setForgotForm({ ...forgotForm, email: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">NIM (13 Digit) *</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={13}
+                  placeholder="2405903040042"
+                  value={forgotForm.nim}
+                  onChange={(e) => setForgotForm({ ...forgotForm, nim: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kata Sandi Baru *</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Min. 6 karakter"
+                    value={forgotForm.new_password}
+                    onChange={(e) => setForgotForm({ ...forgotForm, new_password: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Ulangi Kata Sandi *</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Ulangi sandi baru"
+                    value={forgotForm.confirm_password}
+                    onChange={(e) => setForgotForm({ ...forgotForm, confirm_password: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setMode("login")}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Kembali Masuk
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#1E3A8A] hover:bg-[#0F172A] text-white font-semibold text-sm shadow-sm transition-colors disabled:opacity-60"
+                >
+                  {loading ? "Menyimpan..." : "Reset Kata Sandi"}
+                </button>
+              </div>
             </form>
           )}
 
@@ -342,6 +485,14 @@ window.UTU.AuthScreen = ({ demoAccounts, onAuthSuccess, showToast, initialMode =
                     placeholder="Minimal 6 karakter"
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
                   />
+                  {regForm.password && (() => {
+                    const st = getPasswordStrength(regForm.password);
+                    return st ? (
+                      <span className={`inline-block mt-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${st.cls}`}>
+                        Kekuatan Sandi: {st.label}
+                      </span>
+                    ) : null;
+                  })()}
                 </div>
               </div>
 

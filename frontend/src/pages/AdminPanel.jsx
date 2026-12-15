@@ -17,6 +17,9 @@ window.UTU.AdminPanelPage = ({
   const [searchUser, setSearchUser] = React.useState("");
   const [userToDelete, setUserToDelete] = React.useState(null);
   const [deletingUserId, setDeletingUserId] = React.useState(null);
+  const [editingStudent, setEditingStudent] = React.useState(null);
+  const [editStudentForm, setEditStudentForm] = React.useState({});
+  const [savingStudentEdit, setSavingStudentEdit] = React.useState(false);
   const [processingId, setProcessingId] = React.useState(null);
   const [exporting, setExporting] = React.useState(false);
   const [searchTeam, setSearchTeam] = React.useState("");
@@ -114,6 +117,39 @@ window.UTU.AdminPanelPage = ({
       showToast(err.message, "error");
     } finally {
       setDeletingUserId(null);
+    }
+  };
+
+  const openEditStudentModal = (stu) => {
+    setEditingStudent(stu);
+    setEditStudentForm({
+      name: stu.name || "",
+      nim: stu.nim || "",
+      email: stu.email || "",
+      faculty: stu.faculty || Object.keys(FACULTIES)[0],
+      study_program: stu.study_program || FACULTIES[Object.keys(FACULTIES)[0]][0],
+      semester: stu.semester || 1,
+      new_password: "",
+    });
+  };
+
+  const handleSaveStudentEdit = async (e) => {
+    e.preventDefault();
+    if (!editingStudent) return;
+    setSavingStudentEdit(true);
+    try {
+      const res = await api.updateAdminUser(editingStudent.id, {
+        ...editStudentForm,
+        semester: Number(editStudentForm.semester) || 1,
+      });
+      showToast(res.message, "success");
+      setEditingStudent(null);
+      await loadAdminUsers();
+      await onRefreshAll();
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setSavingStudentEdit(false);
     }
   };
 
@@ -1040,15 +1076,12 @@ window.UTU.AdminPanelPage = ({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[1080px] text-xs">
+              <table className="w-full text-left border-collapse min-w-[820px] text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <th className="py-3 pr-3">Nama Tim &amp; Lomba</th>
-                    <th className="py-3 px-3">Ketua Tim</th>
-                    <th className="py-3 px-3">Anggota &amp; Sebaran Prodi</th>
-                    <th className="py-3 px-3">Kolaborasi</th>
-                    <th className="py-3 px-3">Status Lomba &amp; Capaian</th>
-                    <th className="py-3 px-3">Dosen Pembimbing</th>
+                    <th className="py-3 pr-3">Tim &amp; Lomba</th>
+                    <th className="py-3 px-3">Ketua &amp; Anggota Tim</th>
+                    <th className="py-3 px-3">Capaian &amp; Pembimbing</th>
                     <th className="py-3 px-3">3 Bukti Wajib &amp; Validasi SIMKATMAWA</th>
                     <th className="py-3 pl-3 text-right no-print">Aksi</th>
                   </tr>
@@ -1056,63 +1089,25 @@ window.UTU.AdminPanelPage = ({
                 <tbody className="divide-y divide-slate-100">
                   {filteredTeams.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-slate-500">
+                      <td colSpan={5} className="py-10 text-center text-slate-500">
                         Tidak ada data tim yang sesuai dengan kombinasi filter tahun/bulan/tanggal/kategori/fakultas/prodi yang dipilih.
                       </td>
                     </tr>
                   ) : (
                     filteredTeams.map((t) => (
                     <tr key={t.id} className="hover:bg-sky-50/30">
-                      <td className="py-3.5 pr-3 max-w-xs">
+                      <td className="py-3.5 pr-3 max-w-[230px] align-top">
                         <p className="font-extrabold text-sm text-[#0F172A]">{t.team_name}</p>
-                        <p className="text-[#0284C7] font-semibold mt-0.5">{t.competition_title}</p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <p className="text-[#0284C7] font-semibold mt-0.5 leading-snug">{t.competition_title}</p>
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
                           <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-700">
                             {t.competition_category} • {t.competition_level}
                           </span>
                           <span className="inline-block px-2 py-0.5 rounded bg-sky-50 text-[10px] font-semibold text-[#0369A1]">
                             {formatDateID(t.competition_deadline)}
                           </span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <p className="font-bold text-[#0F172A]">{t.leader.name}</p>
-                        <p className="text-slate-500">NIM {t.leader.nim}</p>
-                        <p className="text-[#1E3A8A] font-medium">{t.leader.study_program}</p>
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <p className="font-bold text-[#0F172A] mb-1">
-                          {t.current_members_count} / {t.max_members} Anggota
-                        </p>
-                        <div className="space-y-1">
-                          {t.members.map((m) => (
-                            <div key={m.user_id} className="text-[11px] text-slate-600">
-                              • <span className="font-semibold text-[#0F172A]">{m.name}</span> —{" "}
-                              {m.study_program}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <div className="flex flex-col gap-1">
                           <span
-                            className={`inline-flex w-fit px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              t.is_cross_prodi_team
-                                ? "bg-sky-100 text-[#0369A1]"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {t.is_cross_prodi_team
-                              ? `Lintas ${t.distinct_programs.length} Prodi`
-                              : "1 Prodi"}
-                          </span>
-                          {t.is_cross_faculty_team && (
-                            <span className="inline-flex w-fit px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                              Lintas {t.distinct_faculties.length} Fakultas
-                            </span>
-                          )}
-                          <span
-                            className={`inline-flex w-fit px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               t.competition_status === "Meraih Prestasi"
                                 ? "bg-emerald-100 text-emerald-800"
                                 : t.is_finalized
@@ -1123,16 +1118,50 @@ window.UTU.AdminPanelPage = ({
                             }`}
                           >
                             {t.competition_status === "Meraih Prestasi"
-                              ? "Selesai (Pemenang)"
+                              ? "Pemenang"
                               : t.is_finalized
                               ? "Terfinalisasi"
                               : t.status === "full"
-                              ? "Kuota Penuh"
-                              : "Rekrutmen Aktif"}
+                              ? "Penuh"
+                              : "Rekrutmen"}
                           </span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-3 max-w-[210px]">
+                      <td className="py-3.5 px-3 align-top max-w-[240px]">
+                        <div className="mb-1.5">
+                          <p className="font-bold text-[#0F172A]">{t.leader.name} <span className="text-[10px] font-semibold text-slate-500">(Ketua)</span></p>
+                          <p className="text-[11px] text-slate-500">NIM {t.leader.nim} • {t.leader.study_program}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 mb-1">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[#0F172A] text-[10px] font-bold">
+                            {t.current_members_count}/{t.max_members} Anggota
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              t.is_cross_prodi_team
+                                ? "bg-sky-100 text-[#0369A1]"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {t.is_cross_prodi_team
+                              ? `Lintas ${t.distinct_programs.length} Prodi`
+                              : "1 Prodi"}
+                          </span>
+                          {t.is_cross_faculty_team && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              Lintas {t.distinct_faculties.length} Fak.
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-0.5">
+                          {t.members.map((m) => (
+                            <div key={m.user_id} className="text-[11px] text-slate-600 truncate">
+                              • <span className="font-semibold text-[#0F172A]">{m.name}</span> ({m.study_program})
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-3 align-top max-w-[210px]">
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold mb-1 ${
                             t.competition_status === "Meraih Prestasi"
@@ -1149,12 +1178,12 @@ window.UTU.AdminPanelPage = ({
                         <p className="text-[11px] font-semibold text-[#0F172A]">
                           {t.achievement_title || "-"}
                         </p>
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <p className="font-semibold text-[#0F172A]">{t.advisor_name || "-"}</p>
-                        {t.mentor_nidn && (
-                          <p className="text-[11px] text-slate-500">NIDN: {t.mentor_nidn}</p>
-                        )}
+                        <div className="mt-1.5 pt-1.5 border-t border-slate-100 text-[11px]">
+                          <p className="font-semibold text-slate-700 truncate">{t.advisor_name || "Pembimbing: -"}</p>
+                          {t.mentor_nidn && (
+                            <p className="text-slate-500">NIDN: {t.mentor_nidn}</p>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 pl-3 min-w-[260px] space-y-2">
                         {/* Checklist 3 Bukti Wajib */}
@@ -1419,14 +1448,24 @@ window.UTU.AdminPanelPage = ({
                           </span>
                         </td>
                         <td className="py-3.5 pl-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setUserToDelete(stu)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-colors"
-                          >
-                            <Icon name="Trash2" className="w-3.5 h-3.5" />
-                            Hapus Akun
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditStudentModal(stu)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0369A1] border border-sky-200 font-bold text-xs transition-colors"
+                            >
+                              <Icon name="Pencil" className="w-3.5 h-3.5" />
+                              Edit / Sandi
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setUserToDelete(stu)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition-colors"
+                            >
+                              <Icon name="Trash2" className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1435,6 +1474,144 @@ window.UTU.AdminPanelPage = ({
               </div>
             );
           })()}
+        </div>
+      )}
+
+      {/* Modal Edit & Reset Kata Sandi Akun Mahasiswa (Admin) */}
+      {editingStudent && (
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm overflow-y-auto"
+        >
+          <form
+            onSubmit={handleSaveStudentEdit}
+            className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 my-8"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-[#0F172A]">
+                  Kelola Akun &amp; Reset Kata Sandi Mahasiswa
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  NIM: <strong className="text-[#0284C7]">{editingStudent.nim}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingStudent(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <Icon name="X" className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                <input
+                  type="text"
+                  required
+                  value={editStudentForm.name || ""}
+                  onChange={(e) => setEditStudentForm({ ...editStudentForm, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">NIM (13 Digit) *</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={13}
+                  value={editStudentForm.nim || ""}
+                  onChange={(e) => setEditStudentForm({ ...editStudentForm, nim: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Semester</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={14}
+                  value={editStudentForm.semester || 1}
+                  onChange={(e) => setEditStudentForm({ ...editStudentForm, semester: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">Email Terdaftar *</label>
+                <input
+                  type="email"
+                  required
+                  value={editStudentForm.email || ""}
+                  onChange={(e) => setEditStudentForm({ ...editStudentForm, email: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Fakultas</label>
+                <select
+                  value={editStudentForm.faculty || ""}
+                  onChange={(e) => {
+                    const fac = e.target.value;
+                    setEditStudentForm({
+                      ...editStudentForm,
+                      faculty: fac,
+                      study_program: FACULTIES[fac]?.[0] || "",
+                    });
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  {Object.keys(FACULTIES).map((fac) => (
+                    <option key={fac} value={fac}>{fac}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Program Studi</label>
+                <select
+                  value={editStudentForm.study_program || ""}
+                  onChange={(e) => setEditStudentForm({ ...editStudentForm, study_program: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  {(FACULTIES[editStudentForm.faculty] || []).map((prodi) => (
+                    <option key={prodi} value={prodi}>{prodi}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2 pt-1 border-t border-slate-100">
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Reset Kata Sandi Baru (Opsional)
+                </label>
+                <input
+                  type="password"
+                  minLength={6}
+                  value={editStudentForm.new_password || ""}
+                  onChange={(e) => setEditStudentForm({ ...editStudentForm, new_password: e.target.value })}
+                  placeholder="Kosongkan jika tidak ingin mereset kata sandi mahasiswa"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={savingStudentEdit}
+                onClick={() => setEditingStudent(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingStudentEdit}
+                className="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-[#1E3A8A] text-white text-xs font-bold shadow-sm disabled:opacity-60"
+              >
+                {savingStudentEdit ? "Menyimpan..." : "Simpan Perubahan"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

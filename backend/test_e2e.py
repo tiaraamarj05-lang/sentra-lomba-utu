@@ -585,6 +585,65 @@ def main():
     assert any(u["id"] == reg["user"]["id"] for u in admin_users_res["users"])
     assert all(u["email"] != "admin@utu.ac.id" for u in admin_users_res["users"])
 
+    # 13.6 Forgot Password + Student Account Settings + Admin Edit & Reset Student Password
+    reg_email = reg["user"]["email"]
+    reg_nim = reg["user"]["nim"]
+    reg_id = reg["user"]["id"]
+
+    st, fp_bad = call_handler(
+        "/api/auth/forgot-password",
+        "POST",
+        {"email": reg_email, "nim": "0000000000000", "new_password": "newpass123"},
+    )
+    assert st == 404
+    st, fp_admin = call_handler(
+        "/api/auth/forgot-password",
+        "POST",
+        {"email": "admin@utu.ac.id", "nim": "ADMIN-BAKM-UTU", "new_password": "newpass123"},
+    )
+    assert st == 403
+    st, fp_ok = call_handler(
+        "/api/auth/forgot-password",
+        "POST",
+        {"email": reg_email, "nim": reg_nim, "new_password": "newpass123"},
+    )
+    assert st == 200 and fp_ok["ok"] is True
+
+    st, reg_login_1 = call_handler("/api/auth/login", "POST", {"identifier": reg_email, "password": "newpass123"})
+    assert st == 200
+    reg_token = reg_login_1["token"]
+
+    st, acc_bad = call_handler(
+        "/api/students/account",
+        "PUT",
+        {"email": reg_email, "current_password": "wrongpassword", "new_password": "updatedpass123"},
+        token=reg_token,
+    )
+    assert st == 400
+    st, acc_ok = call_handler(
+        "/api/students/account",
+        "PUT",
+        {"email": reg_email, "current_password": "newpass123", "new_password": "updatedpass123"},
+        token=reg_token,
+    )
+    assert st == 200
+    st, reg_login_2 = call_handler("/api/auth/login", "POST", {"identifier": reg_email, "password": "updatedpass123"})
+    assert st == 200
+
+    st, adm_edit_stu = call_handler(
+        f"/api/admin/users/{reg_id}",
+        "PUT",
+        {
+            "name": "Mahasiswa Diedit Admin",
+            "semester": 6,
+            "new_password": "adminreset123",
+        },
+        token=admin_token,
+    )
+    assert st == 200 and adm_edit_stu["user"]["name"] == "Mahasiswa Diedit Admin"
+    st, reg_login_3 = call_handler("/api/auth/login", "POST", {"identifier": reg_email, "password": "adminreset123"})
+    assert st == 200
+
     st, del_denied = call_handler(f"/api/admin/users/{reg['user']['id']}", "DELETE", token=student_token)
     assert st == 403
     st, del_admin_denied = call_handler(f"/api/admin/users/{admins[0]['id']}", "DELETE", token=admin_token)
@@ -669,6 +728,33 @@ def main():
 
     st, skpi_del = call_handler(f"/api/skpi-activities/{skpi_id}", "DELETE", token=admin_token)
     assert st == 200 and skpi_del["ok"] is True
+
+    # 13.9 Notifications, Audit Logs, Upload Validation & Auto-Synced SIMKATMAWA -> SKPI
+    st, bad_upload = call_handler(
+        "/api/skpi-activities",
+        "POST",
+        {
+            "title": "Uji File Tidak Valid",
+            "category": "Kepanitiaan & Event",
+            "proof_url": "data:text/plain;base64,SGVsbG8=",
+        },
+        token=student_token,
+    )
+    assert st == 400
+
+    st, skpi_after_simkat = call_handler("/api/skpi-activities", token=student_token)
+    assert st == 200
+    assert any("Juara 1 Nasional Divisi UX GEMASTIK XIX" in a["title"] for a in skpi_after_simkat["activities"])
+
+    st, stu_notif = call_handler("/api/notifications", token=student_token)
+    assert st == 200 and "notifications" in stu_notif
+    st, adm_notif = call_handler("/api/notifications", token=admin_token)
+    assert st == 200 and "notifications" in adm_notif
+
+    st, audit_denied = call_handler("/api/admin/audit-logs", token=student_token)
+    assert st == 403
+    st, audit_ok = call_handler("/api/admin/audit-logs", token=admin_token)
+    assert st == 200 and len(audit_ok["logs"]) >= 1
 
     # 14. Reset demo DB restricted to Admin Biro only
     st, unauth_reset = call_handler("/api/demo/reset", "POST")

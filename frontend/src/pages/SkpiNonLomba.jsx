@@ -25,6 +25,7 @@ window.UTU.SkpiNonLombaPage = ({ user, showToast }) => {
   const [adminActionPoints, setAdminActionPoints] = React.useState(15);
   const [adminActionNote, setAdminActionNote] = React.useState("");
   const [adminActionStatus, setAdminActionStatus] = React.useState("verified");
+  const [activityToDelete, setActivityToDelete] = React.useState(null);
 
   const LOMBA_CATEGORIES = [
     "Lomba Akademik & Ilmiah (PKM, PIMNAS, LKTI, Debat)",
@@ -170,15 +171,96 @@ window.UTU.SkpiNonLombaPage = ({ user, showToast }) => {
     }
   };
 
-  const handleDelete = async (act) => {
-    if (!confirm(`Hapus aktivitas SKPI "${act.title}"?`)) return;
+  const handleDelete = async () => {
+    if (!activityToDelete) return;
     try {
-      await api.deleteSkpiActivity(act.id);
+      await api.deleteSkpiActivity(activityToDelete.id);
       showToast("Aktivitas SKPI berhasil dihapus.", "success");
+      setActivityToDelete(null);
       loadActivities();
     } catch (err) {
       showToast(err.message || "Gagal menghapus aktivitas SKPI.", "error");
     }
+  };
+
+  const handleExportSkpiPdf = () => {
+    const verifiedRows = activities.filter((a) => a.status === "verified");
+    const esc = (v) =>
+      String(v ?? "-")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    const rowsHtml = verifiedRows
+      .map(
+        (a, idx) => `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td><strong>${esc(a.title)}</strong><br/><span style="color:#475569;font-size:10px;">${esc(a.category)}</span></td>
+          <td>${esc(a.role_position)}</td>
+          <td>${esc(a.level)}</td>
+          <td>${esc(a.organizer || "-")}</td>
+          <td>${esc(a.activity_date || "-")}</td>
+          <td style="text-align:center;font-weight:bold;color:#047857;">+${a.skpi_points || 0}</td>
+        </tr>
+      `
+      )
+      .join("");
+    const totalPts = verifiedRows.reduce((acc, r) => acc + (Number(r.skpi_points) || 0), 0);
+    const win = window.open("", "_blank", "width=960,height=740");
+    if (!win) {
+      window.print();
+      return;
+    }
+    win.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Transkrip Poin SKPI Mahasiswa UTU</title>
+  <style>
+    @page { size: A4 portrait; margin: 14mm; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #0F172A; font-size: 11px; margin: 0; padding: 12px; }
+    .hdr { border-bottom: 2px solid #0B3B66; padding-bottom: 10px; margin-bottom: 14px; }
+    .hdr h1 { font-size: 16px; margin: 0 0 4px 0; color: #0B3B66; }
+    .hdr p { margin: 0; color: #475569; font-size: 11px; }
+    .bio { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin-bottom: 14px; background: #F8FAFC; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #0B3B66; color: #FFFFFF; font-size: 10px; text-transform: uppercase; }
+    .total-box { margin-top: 12px; text-align: right; font-size: 13px; font-weight: bold; color: #047857; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <h1>TRANSKRIP SEMENTARA POIN SKPI MAHASISWA</h1>
+    <p>Universitas Teuku Umar &bull; Surat Keterangan Pendamping Ijazah (Lomba &amp; Non-Lomba)</p>
+  </div>
+  <div class="bio">
+    <div><strong>Nama:</strong> ${esc(user?.name)}</div>
+    <div><strong>NIM:</strong> ${esc(user?.nim)}</div>
+    <div><strong>Fakultas:</strong> ${esc(user?.faculty)}</div>
+    <div><strong>Program Studi:</strong> ${esc(user?.study_program)}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28px;text-align:center;">No</th>
+        <th>Kegiatan &amp; Kategori</th>
+        <th>Peran / Capaian</th>
+        <th>Tingkat</th>
+        <th>Penyelenggara</th>
+        <th>Tanggal</th>
+        <th style="width:48px;text-align:center;">Poin</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml || '<tr><td colspan="7" style="text-align:center;padding:16px;color:#64748B;">Belum ada aktivitas SKPI yang tervalidasi.</td></tr>'}
+    </tbody>
+  </table>
+  <div class="total-box">Total Poin SKPI Tervalidasi: ${totalPts} Poin</div>
+  <script>window.onload = function () { setTimeout(function () { window.print(); }, 250); };</script>
+</body>
+</html>`);
+    win.document.close();
   };
 
   const filtered = activities.filter((a) => {
@@ -217,14 +299,24 @@ window.UTU.SkpiNonLombaPage = ({ user, showToast }) => {
           </div>
 
           {!isAdmin && (
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white text-[#0B3B66] hover:bg-emerald-50 font-extrabold text-xs sm:text-sm shadow-lg transition-all self-start md:self-auto shrink-0"
-            >
-              <Icon name="PlusCircle" className="w-4 h-4 text-emerald-600" />
-              Ajukan Aktivitas SKPI
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0">
+              <button
+                type="button"
+                onClick={handleExportSkpiPdf}
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-xs sm:text-sm backdrop-blur-sm transition-all"
+              >
+                <Icon name="FileText" className="w-4 h-4 text-emerald-200" />
+                Unduh Transkrip PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white text-[#0B3B66] hover:bg-emerald-50 font-extrabold text-xs sm:text-sm shadow-lg transition-all"
+              >
+                <Icon name="PlusCircle" className="w-4 h-4 text-emerald-600" />
+                Ajukan Aktivitas SKPI
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -438,7 +530,7 @@ window.UTU.SkpiNonLombaPage = ({ user, showToast }) => {
                     <button
                       type="button"
                       title="Hapus aktivitas"
-                      onClick={() => handleDelete(act)}
+                      onClick={() => setActivityToDelete(act)}
                       className="p-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/45 text-white border border-rose-200/30"
                     >
                       <Icon name="Trash2" className="w-3.5 h-3.5" />
@@ -737,6 +829,34 @@ window.UTU.SkpiNonLombaPage = ({ user, showToast }) => {
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#0B3B66] to-[#059669] text-white text-xs font-bold disabled:opacity-60"
               >
                 Simpan Keputusan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Aktivitas SKPI (Kustom) */}
+      {activityToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-rose-200 space-y-4">
+            <h3 className="text-base font-extrabold text-[#0F172A]">Hapus Aktivitas SKPI?</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Aktivitas <strong className="text-[#0F172A]">{activityToDelete.title}</strong> akan dihapus permanen.
+            </p>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setActivityToDelete(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+              >
+                Ya, Hapus Aktivitas
               </button>
             </div>
           </div>

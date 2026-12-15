@@ -22,6 +22,7 @@ function App() {
   const [booting, setBooting] = React.useState(true);
   const [user, setUser] = React.useState(null);
   const [demoAccounts, setDemoAccounts] = React.useState([]);
+  const [adminDemoEnabled, setAdminDemoEnabled] = React.useState(true);
   const [activePage, setActivePage] = React.useState("dashboard");
   const [authModalMode, setAuthModalMode] = React.useState(null); // null | 'login' | 'register'
 
@@ -85,6 +86,7 @@ function App() {
       try {
         const demos = await api.getDemoAccounts();
         setDemoAccounts(demos.accounts || []);
+        setAdminDemoEnabled(demos.admin_demo_enabled !== false);
         if (api.getToken()) {
           const meData = await api.me();
           setUser(meData.user);
@@ -233,11 +235,7 @@ function App() {
       const data = await api.login({ demo_user_id: accountId });
       api.setToken(data.token);
       setUser(data.user);
-      if (data.user.role === "admin") {
-        setActivePage("admin");
-      } else if (activePage === "admin") {
-        setActivePage("dashboard");
-      }
+      setActivePage("dashboard");
       await refreshData();
       showToast(`Berpindah peran ke ${data.user.name}`, "success");
     } catch (err) {
@@ -333,7 +331,7 @@ function App() {
           <AuthScreen
             initialMode={authModalMode}
             onClose={() => setAuthModalMode(null)}
-            demoAccounts={demoAccounts}
+            demoAccounts={adminDemoEnabled ? demoAccounts : demoAccounts.filter((a) => a.role !== "admin")}
             onAuthSuccess={(u) => {
               setAuthModalMode(null);
               handleAuthSuccess(u);
@@ -345,7 +343,7 @@ function App() {
             onOpenLogin={() => setAuthModalMode("login")}
             onOpenRegister={() => setAuthModalMode("register")}
             defaultStudent={demoAccounts.find((a) => a.role === "student")}
-            defaultAdmin={demoAccounts.find((a) => a.role === "admin")}
+            defaultAdmin={adminDemoEnabled ? demoAccounts.find((a) => a.role === "admin") : null}
             onQuickStudentDemo={handleSwitchDemoUser}
           />
         )}

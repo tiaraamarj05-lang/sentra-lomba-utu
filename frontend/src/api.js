@@ -63,6 +63,24 @@ window.UTU.api = {
   logout() {
     return this.request("/api/auth/logout", { method: "POST" });
   },
+  forgotPassword(payload) {
+    return this.request("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  updateAccountSettings(payload) {
+    return this.request("/api/students/account", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+  updateAdminUser(userId, payload) {
+    return this.request(`/api/admin/users/${userId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
   getDashboard() {
     return this.request("/api/dashboard");
   },
@@ -246,6 +264,12 @@ window.UTU.api = {
   },
   getSkpiActivities() {
     return this.request("/api/skpi-activities");
+  },
+  getNotifications() {
+    return this.request("/api/notifications");
+  },
+  getAdminAuditLogs() {
+    return this.request("/api/admin/audit-logs");
   },
   createSkpiActivity(payload) {
     return this.request("/api/skpi-activities", {

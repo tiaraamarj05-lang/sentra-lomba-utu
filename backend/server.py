@@ -10,7 +10,9 @@ import re
 import secrets
 import socket
 import sys
-from datetime import datetime
+import threading
+import time
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
@@ -36,6 +38,73 @@ AVATAR_COLORS = [
     "#0EA5E9",
     "#0F172A",
 ]
+
+ENABLE_ADMIN_DEMO = os.environ.get("ENABLE_ADMIN_DEMO", "true").strip().lower() == "true"
+
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_BUCKETS: Dict[str, List[float]] = {}
+
+
+def _check_rate_limit(key: str, max_calls: int = 20, window_sec: int = 60) -> bool:
+    now = time.time()
+    with _RATE_LIMIT_LOCK:
+        bucket = [t for t in _RATE_LIMIT_BUCKETS.get(key, []) if now - t < window_sec]
+        if len(bucket) >= max_calls:
+            _RATE_LIMIT_BUCKETS[key] = bucket
+            return False
+        bucket.append(now)
+        _RATE_LIMIT_BUCKETS[key] = bucket
+        return True
+
+
+def _validate_proof_url(val: str) -> Optional[str]:
+    v = (val or "").strip()
+    if not v:
+        return None
+    if v.startswith("data:"):
+        if len(v) > 3_200_000:
+            return "Ukuran berkas unggahan terlalu besar (maksimal ~2 MB)."
+        allowed_prefixes = (
+            "data:image/jpeg;base64,",
+            "data:image/jpg;base64,",
+            "data:image/png;base64,",
+            "data:image/webp;base64,",
+            "data:application/pdf;base64,",
+        )
+        if not v.startswith(allowed_prefixes):
+            return "Format berkas harus berupa gambar (JPG, PNG, WEBP) atau PDF."
+        return None
+    if v.startswith("http://") or v.startswith("https://") or v.startswith("/templates/"):
+        return None
+    return "Tautan berkas harus berupa URL http/https atau unggahan file langsung."
+
+
+def log_audit(
+    conn: Any,
+    actor: Optional[Dict[str, Any]],
+    action: str,
+    target_type: str = "",
+    target_id: Optional[int] = None,
+    details: str = "",
+) -> None:
+    try:
+        conn.execute(
+            """
+            INSERT INTO audit_logs (actor_id, actor_name, action, target_type, target_id, details, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                actor["id"] if actor else None,
+                actor["name"] if actor else "Sistem",
+                action,
+                target_type,
+                target_id,
+                details,
+                datetime.now().isoformat(timespec="seconds"),
+            ),
+        )
+    except Exception:
+        pass
 
 VALID_COMPETITION_STATUSES = (
     "Proses Seleksi",
@@ -484,19 +553,32 @@ class SentraHandler(BaseHTTPRequestHandler):
             return None
         row = conn.execute(
             """
-            SELECT u.* FROM sessions s
+            SELECT u.*, s.expires_at FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = ?
             """,
             (token,),
         ).fetchone()
-        return serialize_user(row, conn) if row else None
+        if not row:
+            return None
+        exp = row["expires_at"] if "expires_at" in row.keys() else ""
+        if exp:
+            try:
+                if datetime.fromisoformat(exp) < datetime.now():
+                    conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+                    conn.commit()
+                    return None
+            except ValueError:
+                pass
+        return serialize_user(row, conn)
 
     def _create_session(self, conn: Any, user_id: int) -> str:
         token = secrets.token_hex(24)
+        now = datetime.now()
+        expires_at = (now + timedelta(days=7)).isoformat(timespec="seconds")
         conn.execute(
-            "INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)",
-            (token, user_id, datetime.now().isoformat(timespec="seconds")),
+            "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+            (token, user_id, now.isoformat(timespec="seconds"), expires_at),
         )
         conn.commit()
         return token
@@ -605,7 +687,7 @@ class SentraHandler(BaseHTTPRequestHandler):
                     }
                     for r in rows
                 ]
-                self._send_json(200, {"accounts": accounts})
+                self._send_json(200, {"accounts": accounts, "admin_demo_enabled": ENABLE_ADMIN_DEMO})
                 return
 
             if path == "/api/auth/me":
@@ -1557,6 +1639,95 @@ class SentraHandler(BaseHTTPRequestHandler):
                 self.wfile.write(csv_bytes)
                 return
 
+            if path == "/api/notifications":
+                if not user:
+                    self._send_json(401, {"error": "Silakan masuk terlebih dahulu."})
+                    return
+                notifications: List[Dict[str, Any]] = []
+                if user["role"] == "admin":
+                    pend_comp = conn.execute("SELECT COUNT(*) FROM competitions WHERE approval_status = 'pending'").fetchone()[0]
+                    pend_simkat = conn.execute("SELECT COUNT(*) FROM teams WHERE competition_status = 'Meraih Prestasi' AND simkatmawa_status = 'pending_verification'").fetchone()[0]
+                    pend_skpi = conn.execute("SELECT COUNT(*) FROM skpi_activities WHERE status = 'pending'").fetchone()[0]
+                    if pend_comp > 0:
+                        notifications.append({
+                            "id": "adm-comp",
+                            "title": f"{pend_comp} Pengajuan Lomba Baru",
+                            "detail": "Menunggu kurasi & persetujuan Admin.",
+                            "page": "admin",
+                            "tone": "amber",
+                        })
+                    if pend_simkat > 0:
+                        notifications.append({
+                            "id": "adm-simkat",
+                            "title": f"{pend_simkat} Berkas SIMKATMAWA",
+                            "detail": "Prestasi tim menunggu validasi berkas.",
+                            "page": "simkatmawa",
+                            "tone": "sky",
+                        })
+                    if pend_skpi > 0:
+                        notifications.append({
+                            "id": "adm-skpi",
+                            "title": f"{pend_skpi} Pengajuan Poin SKPI",
+                            "detail": "Aktivitas mahasiswa menunggu verifikasi.",
+                            "page": "skpi",
+                            "tone": "emerald",
+                        })
+                else:
+                    inv_cnt = conn.execute("SELECT COUNT(*) FROM team_invitations WHERE invitee_id = ? AND status = 'pending'", (user["id"],)).fetchone()[0]
+                    if inv_cnt > 0:
+                        notifications.append({
+                            "id": "stu-inv",
+                            "title": f"{inv_cnt} Undangan Tim Baru",
+                            "detail": "Anda diundang bergabung ke tim kompetisi.",
+                            "page": "matchmaking",
+                            "tone": "sky",
+                        })
+                    conn_cnt = conn.execute("SELECT COUNT(*) FROM student_connections WHERE recipient_id = ? AND status = 'pending'", (user["id"],)).fetchone()[0]
+                    if conn_cnt > 0:
+                        notifications.append({
+                            "id": "stu-conn",
+                            "title": f"{conn_cnt} Permintaan Mutualan",
+                            "detail": "Mahasiswa lain ingin terhubung dengan Anda.",
+                            "page": "network",
+                            "tone": "emerald",
+                        })
+                    rev_teams = conn.execute(
+                        "SELECT id, team_name, biro_notes FROM teams WHERE leader_id = ? AND simkatmawa_status = 'needs_revision'",
+                        (user["id"],),
+                    ).fetchall()
+                    for rt in rev_teams:
+                        notifications.append({
+                            "id": f"stu-rev-team-{rt['id']}",
+                            "title": f"Revisi Berkas SIMKATMAWA: {rt['team_name']}",
+                            "detail": rt["biro_notes"] or "Admin meminta perbaikan berkas tim.",
+                            "page": "matchmaking",
+                            "tone": "rose",
+                        })
+                    rev_skpi = conn.execute(
+                        "SELECT id, title, admin_notes FROM skpi_activities WHERE user_id = ? AND status = 'needs_revision'",
+                        (user["id"],),
+                    ).fetchall()
+                    for rs in rev_skpi:
+                        notifications.append({
+                            "id": f"stu-rev-skpi-{rs['id']}",
+                            "title": f"Revisi Poin SKPI: {rs['title']}",
+                            "detail": rs["admin_notes"] or "Lengkapi bukti aktivitas SKPI Anda.",
+                            "page": "skpi",
+                            "tone": "amber",
+                        })
+                self._send_json(200, {"notifications": notifications, "unread_count": len(notifications)})
+                return
+
+            if path == "/api/admin/audit-logs":
+                if not user or user["role"] != "admin":
+                    self._send_json(403, {"error": "Hanya Admin yang dapat mengakses log audit sistem."})
+                    return
+                rows = conn.execute(
+                    "SELECT * FROM audit_logs ORDER BY id DESC LIMIT 40"
+                ).fetchall()
+                self._send_json(200, {"logs": [dict(r) for r in rows]})
+                return
+
             if path == "/api/skpi-activities":
                 if user["role"] == "admin":
                     rows = conn.execute(
@@ -1614,11 +1785,18 @@ class SentraHandler(BaseHTTPRequestHandler):
             user = self._get_current_user(conn, qs)
 
             if path == "/api/auth/login":
+                client_ip = self.client_address[0] if self.client_address else "local"
+                if not _check_rate_limit(f"login:{client_ip}", max_calls=25, window_sec=60):
+                    self._send_json(429, {"error": "Terlalu banyak percobaan masuk. Silakan tunggu 1 menit."})
+                    return
                 demo_user_id = body.get("demo_user_id")
                 if demo_user_id is not None:
                     row = conn.execute("SELECT * FROM users WHERE id = ?", (demo_user_id,)).fetchone()
                     if not row:
                         self._send_json(404, {"error": "Akun demo tidak ditemukan."})
+                        return
+                    if row["role"] == "admin" and not ENABLE_ADMIN_DEMO:
+                        self._send_json(403, {"error": "Login Demo Admin dinonaktifkan pada mode publik."})
                         return
                     token = self._create_session(conn, row["id"])
                     self._send_json(200, {"token": token, "user": serialize_user(row)})
@@ -1640,6 +1818,44 @@ class SentraHandler(BaseHTTPRequestHandler):
 
                 token = self._create_session(conn, row["id"])
                 self._send_json(200, {"token": token, "user": serialize_user(row)})
+                return
+
+            if path == "/api/auth/forgot-password":
+                client_ip = self.client_address[0] if self.client_address else "local"
+                if not _check_rate_limit(f"forgot:{client_ip}", max_calls=15, window_sec=60):
+                    self._send_json(429, {"error": "Terlalu banyak permintaan reset sandi. Tunggu 1 menit."})
+                    return
+                email = (body.get("email") or "").strip().lower()
+                nim = (body.get("nim") or "").strip()
+                new_password = body.get("new_password") or ""
+                if not email or not nim or not new_password:
+                    self._send_json(400, {"error": "Email, NIM, dan kata sandi baru wajib diisi."})
+                    return
+                if len(new_password) < 6:
+                    self._send_json(400, {"error": "Kata sandi baru minimal 6 karakter."})
+                    return
+                row = conn.execute(
+                    "SELECT * FROM users WHERE LOWER(email) = ? AND LOWER(nim) = ?",
+                    (email, nim.lower()),
+                ).fetchone()
+                if not row:
+                    self._send_json(404, {"error": "Kombinasi Email dan NIM tidak cocok atau tidak terdaftar."})
+                    return
+                if row["role"] == "admin":
+                    self._send_json(403, {"error": "Reset kata sandi akun Admin tidak tersedia melalui form publik."})
+                    return
+                conn.execute(
+                    "UPDATE users SET password_hash = ? WHERE id = ?",
+                    (hash_password(new_password), row["id"]),
+                )
+                conn.commit()
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "message": "Kata sandi berhasil direset! Silakan masuk dengan kata sandi baru Anda.",
+                    },
+                )
                 return
 
             if path == "/api/auth/register":
@@ -2442,6 +2658,95 @@ class SentraHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path == "/api/notifications":
+                if not user:
+                    self._send_json(401, {"error": "Silakan masuk terlebih dahulu."})
+                    return
+                notifications: List[Dict[str, Any]] = []
+                if user["role"] == "admin":
+                    pend_comp = conn.execute("SELECT COUNT(*) FROM competitions WHERE approval_status = 'pending'").fetchone()[0]
+                    pend_simkat = conn.execute("SELECT COUNT(*) FROM teams WHERE competition_status = 'Meraih Prestasi' AND simkatmawa_status = 'pending_verification'").fetchone()[0]
+                    pend_skpi = conn.execute("SELECT COUNT(*) FROM skpi_activities WHERE status = 'pending'").fetchone()[0]
+                    if pend_comp > 0:
+                        notifications.append({
+                            "id": "adm-comp",
+                            "title": f"{pend_comp} Pengajuan Lomba Baru",
+                            "detail": "Menunggu kurasi & persetujuan Admin.",
+                            "page": "admin",
+                            "tone": "amber",
+                        })
+                    if pend_simkat > 0:
+                        notifications.append({
+                            "id": "adm-simkat",
+                            "title": f"{pend_simkat} Berkas SIMKATMAWA",
+                            "detail": "Prestasi tim menunggu validasi berkas.",
+                            "page": "simkatmawa",
+                            "tone": "sky",
+                        })
+                    if pend_skpi > 0:
+                        notifications.append({
+                            "id": "adm-skpi",
+                            "title": f"{pend_skpi} Pengajuan Poin SKPI",
+                            "detail": "Aktivitas mahasiswa menunggu verifikasi.",
+                            "page": "skpi",
+                            "tone": "emerald",
+                        })
+                else:
+                    inv_cnt = conn.execute("SELECT COUNT(*) FROM team_invitations WHERE invitee_id = ? AND status = 'pending'", (user["id"],)).fetchone()[0]
+                    if inv_cnt > 0:
+                        notifications.append({
+                            "id": "stu-inv",
+                            "title": f"{inv_cnt} Undangan Tim Baru",
+                            "detail": "Anda diundang bergabung ke tim kompetisi.",
+                            "page": "matchmaking",
+                            "tone": "sky",
+                        })
+                    conn_cnt = conn.execute("SELECT COUNT(*) FROM student_connections WHERE recipient_id = ? AND status = 'pending'", (user["id"],)).fetchone()[0]
+                    if conn_cnt > 0:
+                        notifications.append({
+                            "id": "stu-conn",
+                            "title": f"{conn_cnt} Permintaan Mutualan",
+                            "detail": "Mahasiswa lain ingin terhubung dengan Anda.",
+                            "page": "network",
+                            "tone": "emerald",
+                        })
+                    rev_teams = conn.execute(
+                        "SELECT id, team_name, biro_notes FROM teams WHERE leader_id = ? AND simkatmawa_status = 'needs_revision'",
+                        (user["id"],),
+                    ).fetchall()
+                    for rt in rev_teams:
+                        notifications.append({
+                            "id": f"stu-rev-team-{rt['id']}",
+                            "title": f"Revisi Berkas SIMKATMAWA: {rt['team_name']}",
+                            "detail": rt["biro_notes"] or "Admin meminta perbaikan berkas tim.",
+                            "page": "matchmaking",
+                            "tone": "rose",
+                        })
+                    rev_skpi = conn.execute(
+                        "SELECT id, title, admin_notes FROM skpi_activities WHERE user_id = ? AND status = 'needs_revision'",
+                        (user["id"],),
+                    ).fetchall()
+                    for rs in rev_skpi:
+                        notifications.append({
+                            "id": f"stu-rev-skpi-{rs['id']}",
+                            "title": f"Revisi Poin SKPI: {rs['title']}",
+                            "detail": rs["admin_notes"] or "Lengkapi bukti aktivitas SKPI Anda.",
+                            "page": "skpi",
+                            "tone": "amber",
+                        })
+                self._send_json(200, {"notifications": notifications, "unread_count": len(notifications)})
+                return
+
+            if path == "/api/admin/audit-logs":
+                if not user or user["role"] != "admin":
+                    self._send_json(403, {"error": "Hanya Admin yang dapat mengakses log audit sistem."})
+                    return
+                rows = conn.execute(
+                    "SELECT * FROM audit_logs ORDER BY id DESC LIMIT 40"
+                ).fetchall()
+                self._send_json(200, {"logs": [dict(r) for r in rows]})
+                return
+
             if path == "/api/skpi-activities":
                 if user["role"] != "student":
                     self._send_json(403, {"error": "Hanya mahasiswa yang dapat mengajukan aktivitas poin SKPI."})
@@ -2454,6 +2759,11 @@ class SentraHandler(BaseHTTPRequestHandler):
                 activity_date = (body.get("activity_date") or "").strip()
                 proof_url = (body.get("proof_url") or "").strip()
                 description = (body.get("description") or "").strip()
+
+                proof_err = _validate_proof_url(proof_url)
+                if proof_err:
+                    self._send_json(400, {"error": proof_err})
+                    return
 
                 if not title:
                     self._send_json(400, {"error": "Nama aktivitas SKPI wajib diisi."})
@@ -2739,6 +3049,7 @@ class SentraHandler(BaseHTTPRequestHandler):
                         mentor_nidn, simkat_status, team_id,
                     ),
                 )
+                log_audit(conn, user, "edit_team", "team", team_id, f"Edit tim {team_name}")
                 conn.commit()
                 teams = fetch_teams_enriched(conn, user)
                 updated_team = next((t for t in teams if t["id"] == team_id), None)
@@ -2784,6 +3095,121 @@ class SentraHandler(BaseHTTPRequestHandler):
                 conn.commit()
                 updated = conn.execute("SELECT * FROM document_templates WHERE id = ?", (template_id,)).fetchone()
                 self._send_json(200, {"template": dict(updated), "message": "Template dokumen berhasil diperbarui!"})
+                return
+
+            if path == "/api/students/account":
+                body = self._read_json_body()
+                user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+                if not user_row:
+                    self._send_json(404, {"error": "Akun tidak ditemukan."})
+                    return
+                new_email = (body.get("email") if body.get("email") is not None else user_row["email"]).strip().lower()
+                if not new_email or "@" not in new_email:
+                    self._send_json(400, {"error": "Format email tidak valid."})
+                    return
+                if new_email != (user_row["email"] or "").lower():
+                    dup_em = conn.execute(
+                        "SELECT id FROM users WHERE LOWER(email) = ? AND id != ?",
+                        (new_email, user["id"]),
+                    ).fetchone()
+                    if dup_em:
+                        self._send_json(409, {"error": "Email tersebut sudah digunakan oleh akun lain."})
+                        return
+
+                current_password = body.get("current_password") or ""
+                new_password = body.get("new_password") or ""
+                next_hash = user_row["password_hash"]
+                if new_password:
+                    if not current_password or hash_password(current_password) != user_row["password_hash"]:
+                        self._send_json(400, {"error": "Kata sandi saat ini tidak sesuai."})
+                        return
+                    if len(new_password) < 6:
+                        self._send_json(400, {"error": "Kata sandi baru minimal 6 karakter."})
+                        return
+                    next_hash = hash_password(new_password)
+
+                conn.execute(
+                    "UPDATE users SET email = ?, password_hash = ? WHERE id = ?",
+                    (new_email, next_hash, user["id"]),
+                )
+                conn.commit()
+                updated = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+                self._send_json(
+                    200,
+                    {
+                        "user": serialize_user(updated, conn),
+                        "message": "Pengaturan akun & keamanan berhasil diperbarui!",
+                    },
+                )
+                return
+
+            if path.startswith("/api/admin/users/"):
+                if user["role"] != "admin":
+                    self._send_json(403, {"error": "Hanya Admin Tim Prestasi dan Kemahasiswaan yang dapat mengedit akun mahasiswa."})
+                    return
+                parts = path.strip("/").split("/")
+                if len(parts) != 4 or not parts[3].isdigit():
+                    self._send_json(400, {"error": "ID pengguna tidak valid."})
+                    return
+                target_id = int(parts[3])
+                body = self._read_json_body()
+                target = conn.execute("SELECT * FROM users WHERE id = ?", (target_id,)).fetchone()
+                if not target:
+                    self._send_json(404, {"error": "Akun mahasiswa tidak ditemukan."})
+                    return
+                if target["role"] == "admin":
+                    self._send_json(403, {"error": "Akun Admin dilindungi dan tidak dapat diubah melalui menu ini."})
+                    return
+
+                name = (body.get("name") if body.get("name") is not None else target["name"]).strip()
+                nim = (body.get("nim") if body.get("nim") is not None else target["nim"]).strip()
+                email = (body.get("email") if body.get("email") is not None else target["email"]).strip().lower()
+                faculty = (body.get("faculty") if body.get("faculty") is not None else target["faculty"]).strip()
+                study_program = (body.get("study_program") if body.get("study_program") is not None else target["study_program"]).strip()
+                try:
+                    semester = int(body.get("semester", target["semester"]))
+                except (TypeError, ValueError):
+                    semester = target["semester"]
+
+                if not name or not nim or not email:
+                    self._send_json(400, {"error": "Nama, NIM, dan email wajib diisi."})
+                    return
+                if not re.fullmatch(r"\d{13}", nim):
+                    self._send_json(400, {"error": "Format NIM tidak valid. NIM mahasiswa harus 13 digit angka."})
+                    return
+                dup = conn.execute(
+                    "SELECT id FROM users WHERE (LOWER(email) = ? OR LOWER(nim) = ?) AND id != ?",
+                    (email, nim.lower(), target_id),
+                ).fetchone()
+                if dup:
+                    self._send_json(409, {"error": "Email atau NIM sudah digunakan oleh akun lain."})
+                    return
+
+                new_password = (body.get("new_password") or "").strip()
+                next_hash = target["password_hash"]
+                if new_password:
+                    if len(new_password) < 6:
+                        self._send_json(400, {"error": "Kata sandi baru minimal 6 karakter."})
+                        return
+                    next_hash = hash_password(new_password)
+
+                conn.execute(
+                    """
+                    UPDATE users
+                    SET name = ?, nim = ?, email = ?, faculty = ?, study_program = ?, semester = ?, password_hash = ?
+                    WHERE id = ?
+                    """,
+                    (name, nim, email, faculty, study_program, semester, next_hash, target_id),
+                )
+                log_audit(conn, user, "edit_user", "user", target_id, f"Edit akun {name} ({nim})")
+                conn.commit()
+                updated = conn.execute("SELECT * FROM users WHERE id = ?", (target_id,)).fetchone()
+                msg = (
+                    f"Data akun & kata sandi baru untuk {name} berhasil disimpan."
+                    if new_password
+                    else f"Data akun {name} berhasil diperbarui."
+                )
+                self._send_json(200, {"user": serialize_user(updated), "message": msg})
                 return
 
             self._send_json(404, {"error": "Endpoint PUT tidak ditemukan."})
@@ -2856,6 +3282,55 @@ class SentraHandler(BaseHTTPRequestHandler):
                     "UPDATE teams SET simkatmawa_status = ?, biro_notes = ? WHERE id = ?",
                     (s_status, biro_notes, team_id),
                 )
+                # Auto-sync verified achievement team to SKPI activities for all team members
+                teams_all = fetch_teams_enriched(conn, user)
+                target_team = next((t for t in teams_all if t["id"] == team_id), None)
+                if s_status == "verified" and target_team and target_team["competition_status"] == "Meraih Prestasi":
+                    lvl = target_team.get("achievement_level") or target_team.get("competition_level") or "Nasional"
+                    pts_map = {"Internasional": 35, "Nasional": 25, "Regional": 20, "Provinsi": 20}
+                    skpi_pts = pts_map.get(lvl, 20)
+                    skpi_title = f"{target_team['achievement_title'] or 'Prestasi Lomba'} — {target_team['competition_title']}"
+                    skpi_org = target_team.get("event_organizer") or target_team.get("competition_organizer") or "Penyelenggara Resmi"
+                    skpi_date = target_team.get("event_start_date") or target_team.get("competition_deadline") or ""
+                    now_iso = datetime.now().isoformat(timespec="seconds")
+                    for mem in target_team.get("members", []):
+                        uid = mem["user_id"]
+                        exists_skpi = conn.execute(
+                            "SELECT id FROM skpi_activities WHERE user_id = ? AND title = ?",
+                            (uid, skpi_title),
+                        ).fetchone()
+                        if not exists_skpi:
+                            conn.execute(
+                                """
+                                INSERT INTO skpi_activities (
+                                    user_id, title, category, role_position, level, organizer,
+                                    activity_date, skpi_points, proof_url, description,
+                                    status, admin_notes, created_at
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', ?, ?)
+                                """,
+                                (
+                                    uid,
+                                    skpi_title,
+                                    "Lomba Akademik & Ilmiah (PKM, PIMNAS, LKTI, Debat)",
+                                    f"{mem.get('role_in_team', 'Anggota Tim')} ({target_team['team_name']})",
+                                    lvl,
+                                    skpi_org,
+                                    skpi_date,
+                                    skpi_pts,
+                                    target_team.get("certificate_url") or "",
+                                    f"Tersinkron otomatis dari validasi SIMKATMAWA Tim {target_team['team_name']}.",
+                                    "Tervalidasi otomatis melalui SIMKATMAWA.",
+                                    now_iso,
+                                ),
+                            )
+                log_audit(
+                    conn,
+                    user,
+                    "validate_simkatmawa",
+                    "team",
+                    team_id,
+                    f"Status={s_status}" + (f" ({biro_notes})" if biro_notes else ""),
+                )
                 conn.commit()
                 teams = fetch_teams_enriched(conn, user)
                 updated_team = next((t for t in teams if t["id"] == team_id), None)
@@ -2896,6 +3371,7 @@ class SentraHandler(BaseHTTPRequestHandler):
                     "UPDATE skpi_activities SET status = ?, skpi_points = ?, admin_notes = ? WHERE id = ?",
                     (next_status, skpi_points, admin_notes, act_id),
                 )
+                log_audit(conn, user, "verify_skpi", "skpi_activity", act_id, f"{row['title']} -> {next_status} ({skpi_points} poin)")
                 conn.commit()
                 updated = conn.execute(
                     """
@@ -3000,6 +3476,7 @@ class SentraHandler(BaseHTTPRequestHandler):
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (target_id,))
                 conn.execute("UPDATE competitions SET submitted_by = NULL WHERE submitted_by = ?", (target_id,))
                 conn.execute("DELETE FROM users WHERE id = ?", (target_id,))
+                log_audit(conn, user, "delete_user", "user", target_id, f"Hapus akun {target['name']} ({target['nim']})")
                 conn.commit()
                 self._send_json(200, {"ok": True, "message": f"Akun {target['name']} ({target['nim']}) berhasil dihapus."})
                 return
@@ -3022,6 +3499,7 @@ class SentraHandler(BaseHTTPRequestHandler):
                 conn.execute("DELETE FROM team_invitations WHERE team_id = ?", (team_id,))
                 conn.execute("DELETE FROM team_members WHERE team_id = ?", (team_id,))
                 conn.execute("DELETE FROM teams WHERE id = ?", (team_id,))
+                log_audit(conn, user, "delete_team", "team", team_id, f"Hapus tim {team_row['team_name']}")
                 conn.commit()
                 self._send_json(200, {"ok": True, "message": f"Tim {team_row['team_name']} berhasil dihapus."})
                 return

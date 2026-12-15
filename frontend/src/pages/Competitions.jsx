@@ -23,6 +23,11 @@ window.UTU.CompetitionsPage = ({
   const [showSubmitModal, setShowSubmitModal] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [showMobileFilters, setShowMobileFilters] = React.useState(false);
+  const [visibleCount, setVisibleCount] = React.useState(9);
+
+  React.useEffect(() => {
+    setVisibleCount(9);
+  }, [search, category, level, regStatus, urgencyFilter, bookmarkedOnlyMode]);
   const activeFilterCount =
     (category !== "Semua" ? 1 : 0) +
     (level !== "Semua" ? 1 : 0) +
@@ -292,7 +297,7 @@ window.UTU.CompetitionsPage = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filtered.map((comp) => {
+          {filtered.slice(0, visibleCount).map((comp) => {
             const uStyle = getUrgencyStyle(comp.urgency);
             const relatedTeamsCount = teams.filter((t) => t.competition_id === comp.id).length;
             const isUtuAwards = (comp.title || "").toLowerCase().includes("utu awards");
@@ -459,6 +464,19 @@ window.UTU.CompetitionsPage = ({
               </M.div>
             );
           })}
+        </div>
+      )}
+
+      {filtered.length > visibleCount && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((prev) => prev + 9)}
+            className="px-5 py-2.5 rounded-2xl bg-white hover:bg-sky-50 text-[#0F172A] border border-slate-200 hover:border-sky-300 text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center gap-2"
+          >
+            <Icon name="ChevronDown" className="w-4 h-4 text-[#0284C7]" />
+            Tampilkan Lebih Banyak (Sisa {filtered.length - visibleCount} Lomba)
+          </button>
         </div>
       )}
 

@@ -30,6 +30,56 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
     link: "",
   });
   const [saving, setSaving] = React.useState(false);
+  const [accountForm, setAccountForm] = React.useState({
+    email: user.email || "",
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  });
+  const [savingAccount, setSavingAccount] = React.useState(false);
+  const [activeSubTab, setActiveSubTab] = React.useState("profil"); // 'profil' | 'keahlian' | 'portofolio' | 'akun'
+
+  const handleSaveAccountSecurity = async () => {
+    if (!accountForm.email.trim()) {
+      showToast("Email akun wajib diisi.", "error");
+      return;
+    }
+    if (accountForm.new_password) {
+      if (!accountForm.current_password) {
+        showToast("Masukkan kata sandi saat ini untuk mengganti kata sandi.", "error");
+        return;
+      }
+      if (accountForm.new_password.length < 6) {
+        showToast("Kata sandi baru minimal 6 karakter.", "error");
+        return;
+      }
+      if (accountForm.new_password !== accountForm.confirm_password) {
+        showToast("Konfirmasi kata sandi baru tidak cocok.", "error");
+        return;
+      }
+    }
+    setSavingAccount(true);
+    try {
+      const res = await api.updateAccountSettings({
+        email: accountForm.email.trim(),
+        current_password: accountForm.current_password,
+        new_password: accountForm.new_password,
+      });
+      await onUserUpdated(res.user);
+      setAccountForm((prev) => ({
+        ...prev,
+        email: res.user.email || prev.email,
+        current_password: "",
+        new_password: "",
+        confirm_password: "",
+      }));
+      showToast(res.message, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setSavingAccount(false);
+    }
+  };
 
   const toggleSkill = (sk) => {
     setForm((prev) => ({
@@ -101,14 +151,40 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
           </p>
         </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] text-white text-sm font-bold shadow-sm hover:opacity-95 flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
-        >
-          <Icon name="Save" className="w-4 h-4 text-[#38BDF8]" />
-          {saving ? "Menyimpan..." : "Simpan Perubahan Profil"}
-        </button>
+        {activeSubTab !== "akun" && (
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] text-white text-sm font-bold shadow-sm hover:opacity-95 flex items-center justify-center gap-2 shrink-0 disabled:opacity-60"
+          >
+            <Icon name="Save" className="w-4 h-4 text-[#38BDF8]" />
+            {saving ? "Menyimpan..." : "Simpan Perubahan Profil"}
+          </button>
+        )}
+      </div>
+
+      {/* Sub-Tab Navigasi Profil Mahasiswa */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        {[
+          { id: "profil", label: "Profil & Akademik", icon: "User" },
+          { id: "keahlian", label: "Keahlian & Minat", icon: "Sparkles" },
+          { id: "portofolio", label: "Portofolio & Proyek", icon: "FolderKanban" },
+          { id: "akun", label: "Pengaturan Akun", icon: "Settings" },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveSubTab(t.id)}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 transition-all border ${
+              activeSubTab === t.id
+                ? "bg-[#0F172A] text-white border-[#0F172A] shadow-sm"
+                : "bg-white text-slate-600 border-slate-200 hover:border-sky-300 hover:text-[#0F172A]"
+            }`}
+          >
+            <Icon name={t.icon} className={`w-4 h-4 ${activeSubTab === t.id ? "text-[#38BDF8]" : "text-slate-400"}`} />
+            {t.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -171,60 +247,13 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
               </label>
             </div>
           </div>
-
-          {/* Links */}
-          <div className="glass-card rounded-3xl p-5 space-y-3">
-            <h4 className="text-sm font-extrabold text-[#0F172A]">Tautan Portofolio</h4>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">GitHub</label>
-              <input
-                type="url"
-                value={form.portfolio_links.github}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    portfolio_links: { ...form.portfolio_links, github: e.target.value },
-                  })
-                }
-                placeholder="https://github.com/username"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">LinkedIn</label>
-              <input
-                type="url"
-                value={form.portfolio_links.linkedin}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    portfolio_links: { ...form.portfolio_links, linkedin: e.target.value },
-                  })
-                }
-                placeholder="https://linkedin.com/in/username"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Website / Behance</label>
-              <input
-                type="url"
-                value={form.portfolio_links.website}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    portfolio_links: { ...form.portfolio_links, website: e.target.value },
-                  })
-                }
-                placeholder="https://..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-              />
-            </div>
-          </div>
         </div>
 
-        {/* Right Details, Skills & Projects */}
+        {/* Right Tabbed Content */}
         <div className="lg:col-span-8 space-y-5">
+          {/* TAB 1: Profil & Akademik */}
+          {activeSubTab === "profil" && (
+            <>
           {/* Academic Info */}
           <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
             <h4 className="text-sm font-extrabold text-[#0F172A]">Identitas Akademik &amp; Bio</h4>
@@ -318,7 +347,88 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
             </div>
           </div>
 
-          {/* Skills & Competition Interests */}
+          {/* Riwayat Lomba & Prestasi Tim (Otomatis untuk Ketua & Anggota) */}
+          <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
+                  <Icon name="Trophy" className="w-4 h-4 text-amber-500" />
+                  Riwayat Lomba &amp; Prestasi Tim ({(user.competition_history || []).length})
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Tercatat otomatis untuk seluruh mahasiswa yang terdaftar sebagai Ketua Tim maupun Anggota Tim.
+                </p>
+              </div>
+            </div>
+
+            {(user.competition_history || []).length === 0 ? (
+              <p className="text-xs text-slate-500">
+                Anda belum terdaftar dalam tim perlombaan mana pun. Bergabung atau buat tim di menu Team Matchmaking!
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {user.competition_history.map((ch) => (
+                  <div
+                    key={ch.team_id}
+                    className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <span className="inline-block px-2 py-0.5 rounded-lg bg-sky-50 text-[#0369A1] text-[10px] font-bold mb-1">
+                          {ch.competition_category}
+                          {ch.competition_level && ch.competition_level !== "Belum Ditentukan"
+                            ? ` • ${ch.competition_level}`
+                            : ""}
+                        </span>
+                        <h5 className="text-sm font-extrabold text-[#0F172A]">{ch.competition_title}</h5>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          Tim: <strong className="text-[#0F172A]">{ch.team_name}</strong> • Peran:{" "}
+                          <span className="font-semibold text-[#1E3A8A]">{ch.role_in_team || ch.my_role}</span>
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                          ch.competition_status === "Meraih Prestasi"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {ch.competition_status}
+                      </span>
+                    </div>
+
+                    {ch.achievement_title && (
+                      <p className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                        🏆 {ch.achievement_title}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span>
+                        {ch.advisor_name ? `Dosen Pembimbing: ${ch.advisor_name}` : ""}
+                      </span>
+                      {ch.certificate_url && (
+                        <a
+                          href={ch.certificate_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[#0284C7] font-bold hover:underline inline-flex items-center gap-1"
+                        >
+                          <Icon name="ExternalLink" className="w-3 h-3" />
+                          Lihat Sertifikat
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+            </>
+          )}
+
+          {/* TAB 2: Keahlian & Minat */}
+          {activeSubTab === "keahlian" && (
           <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
             <h4 className="text-sm font-extrabold text-[#0F172A]">Tag Keahlian (Hard Skills)</h4>
             <div className="flex flex-wrap gap-2">
@@ -381,87 +491,60 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
               </div>
             </div>
           </div>
+          )}
 
-          {/* Projects Portfolio */}
-          {/* Riwayat Lomba & Prestasi Tim (Otomatis untuk Ketua & Anggota) */}
-          <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          {/* TAB 3: Portofolio & Proyek */}
+          {activeSubTab === "portofolio" && (
+            <>
+          <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-3">
+            <h4 className="text-sm font-extrabold text-[#0F172A]">Tautan Portofolio</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <h4 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-                  <Icon name="Trophy" className="w-4 h-4 text-amber-500" />
-                  Riwayat Lomba &amp; Prestasi Tim ({(user.competition_history || []).length})
-                </h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Tercatat otomatis untuk seluruh mahasiswa yang terdaftar sebagai Ketua Tim maupun Anggota Tim.
-                </p>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">GitHub</label>
+                <input
+                  type="url"
+                  value={form.portfolio_links.github}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      portfolio_links: { ...form.portfolio_links, github: e.target.value },
+                    })
+                  }
+                  placeholder="https://github.com/username"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">LinkedIn</label>
+                <input
+                  type="url"
+                  value={form.portfolio_links.linkedin}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      portfolio_links: { ...form.portfolio_links, linkedin: e.target.value },
+                    })
+                  }
+                  placeholder="https://linkedin.com/in/username"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Website / Behance</label>
+                <input
+                  type="url"
+                  value={form.portfolio_links.website}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      portfolio_links: { ...form.portfolio_links, website: e.target.value },
+                    })
+                  }
+                  placeholder="https://..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
               </div>
             </div>
-
-            {(user.competition_history || []).length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Anda belum terdaftar dalam tim perlombaan mana pun. Bergabung atau buat tim di menu Team Matchmaking!
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {user.competition_history.map((ch) => (
-                  <div
-                    key={ch.team_id}
-                    className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <span className="inline-block px-2 py-0.5 rounded-lg bg-sky-50 text-[#0369A1] text-[10px] font-bold mb-1">
-                          {ch.competition_category}
-                          {ch.competition_level && ch.competition_level !== "Belum Ditentukan"
-                            ? ` • ${ch.competition_level}`
-                            : ""}
-                        </span>
-                        <h5 className="text-sm font-extrabold text-[#0F172A]">{ch.competition_title}</h5>
-                        <p className="text-xs font-semibold text-[#0284C7] mt-0.5">
-                          Tim {ch.team_name} — Peran: <strong className="text-[#0F172A]">{ch.role_in_team}</strong>
-                        </p>
-                      </div>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                          ch.competition_status === "Meraih Prestasi"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : ch.competition_status === "Lolos Finalis"
-                            ? "bg-sky-100 text-[#0369A1]"
-                            : ch.competition_status === "Terdaftar Lomba"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {ch.competition_status}
-                      </span>
-                    </div>
-
-                    {ch.achievement_title && (
-                      <p className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
-                        🏆 {ch.achievement_title}
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span>
-                        {ch.advisor_name ? `Dosen Pembimbing: ${ch.advisor_name}` : ""}
-                      </span>
-                      {ch.certificate_url && (
-                        <a
-                          href={ch.certificate_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[#0284C7] font-bold hover:underline inline-flex items-center gap-1"
-                        >
-                          <Icon name="ExternalLink" className="w-3 h-3" />
-                          Lihat Sertifikat
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
@@ -547,6 +630,80 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
               )}
             </div>
           </div>
+            </>
+          )}
+
+          {/* TAB 4: Pengaturan Akun */}
+          {activeSubTab === "akun" && (
+            <>
+      {/* Pengaturan Keamanan & Akun (Email & Ganti Kata Sandi) */}
+      <div className="glass-card rounded-3xl p-5 sm:p-6 border border-sky-200/80 bg-white space-y-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-2xl bg-sky-100 text-[#0369A1] flex items-center justify-center shrink-0 border border-sky-200">
+            <Icon name="KeyRound" className="w-5 h-5" />
+          </div>
+          <div>
+            <h4 className="text-sm sm:text-base font-extrabold text-[#0F172A]">
+              Pengaturan Keamanan &amp; Akun
+            </h4>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Perbarui email login terdaftar atau ubah kata sandi akun mahasiswa Anda.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Email Akun Terdaftar</label>
+            <input
+              type="email"
+              value={accountForm.email}
+              onChange={(e) => setAccountForm({ ...accountForm, email: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Kata Sandi Saat Ini (jika ingin ganti sandi)</label>
+            <input
+              type="password"
+              value={accountForm.current_password}
+              onChange={(e) => setAccountForm({ ...accountForm, current_password: e.target.value })}
+              placeholder="Masukkan kata sandi saat ini"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Kata Sandi Baru</label>
+            <input
+              type="password"
+              value={accountForm.new_password}
+              onChange={(e) => setAccountForm({ ...accountForm, new_password: e.target.value })}
+              placeholder="Minimal 6 karakter"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Konfirmasi Kata Sandi Baru</label>
+            <input
+              type="password"
+              value={accountForm.confirm_password}
+              onChange={(e) => setAccountForm({ ...accountForm, confirm_password: e.target.value })}
+              placeholder="Ulangi kata sandi baru"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8]"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2 border-t border-slate-100">
+          <button
+            type="button"
+            disabled={savingAccount}
+            onClick={handleSaveAccountSecurity}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E3A8A] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60"
+          >
+            <Icon name="ShieldCheck" className="w-4 h-4 text-[#38BDF8]" />
+            {savingAccount ? "Menyimpan..." : "Simpan Pengaturan Akun"}
+          </button>
         </div>
       </div>
 
@@ -584,6 +741,10 @@ window.UTU.PortfolioPage = ({ user, onUserUpdated, onLogout, showToast }) => {
             </button>
           </div>
         )}
+      </div>
+            </>
+          )}
+        </div>
       </div>
     </form>
   );

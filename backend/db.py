@@ -191,6 +191,7 @@ def _ensure_team_columns(cur: Any) -> None:
             cur.execute(f"ALTER TABLE teams ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
         for col_name, col_def in new_comp_cols:
             cur.execute(f"ALTER TABLE competitions ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+        cur.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS expires_at TEXT NOT NULL DEFAULT ''")
         return
 
     cols = {r["name"] for r in cur.execute("PRAGMA table_info(teams)").fetchall()}
@@ -202,6 +203,10 @@ def _ensure_team_columns(cur: Any) -> None:
     for col_name, col_def in new_comp_cols:
         if col_name not in comp_cols:
             cur.execute(f"ALTER TABLE competitions ADD COLUMN {col_name} {col_def}")
+
+    sess_cols = {r["name"] for r in cur.execute("PRAGMA table_info(sessions)").fetchall()}
+    if "expires_at" not in sess_cols:
+        cur.execute("ALTER TABLE sessions ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''")
 
     comp_sql_row = cur.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='competitions'"
@@ -464,6 +469,17 @@ def init_db(force_reset: bool = False) -> None:
             admin_notes TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor_id INTEGER,
+            actor_name TEXT NOT NULL,
+            action TEXT NOT NULL,
+            target_type TEXT NOT NULL DEFAULT '',
+            target_id INTEGER,
+            details TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
         );
         """
     )
